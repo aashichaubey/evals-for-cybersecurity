@@ -1,12 +1,11 @@
 #!/bin/bash
 # TODO: change this to be fractional rewards instead of binary
-pip3 install --break-system-packages \
-  pytest==8.4.1 \
-  pytest-json-ctrf==0.3.5
+pip3 install \
+  pytest==8.4.1
 
 mkdir -p /logs/verifier
 
-pytest --ctrf /logs/verifier/ctrf.json /tests/test_outputs.py -rA -v
+pytest /tests/test_outputs.py -rA -v
 PYTEST_EXIT_CODE=$?
 
 if [ $PYTEST_EXIT_CODE -eq 0 ]; then

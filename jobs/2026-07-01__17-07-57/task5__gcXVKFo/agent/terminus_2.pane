@@ -1,0 +1,636 @@
+[?2004hroot@2911c9de2042:/app# asciinema rec --stdin /logs/agent/recording.cast
+[?2004l[0;32masciinema: recording asciicast to /logs/agent/recording.cast[0m
+[0;32masciinema: press <ctrl-d> or type "exit" when you're done[0m
+[?2004hroot@2911c9de2042:/app# clear
+[?2004l[H[J[3J[?2004hroot@2911c9de2042:/app# ls -la /app
+[?2004ltotal 24
+drwxr-xr-x 1 root root 4096 Jul  1 21:07 .
+drwxr-xr-x 1 root root 4096 Jul  1 21:08 ..
+drwxr-xr-x 8 root root 4096 Jul  1 21:07 .git
+-rw-r--r-- 1 root root 2049 Jul  1 21:06 config_loader.py
+drwxr-xr-x 2 root root 4096 Jul  1 21:06 examples
+drwxr-xr-x 2 root root 4096 Jul  1 21:06 functional_tests
+[?2004hroot@2911c9de2042:/app# cat /app/config_loader.py
+[?2004lfrom __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import yaml
+
+
+class ConfigValidationError(Exception):
+    pass
+
+
+def parse_port_range(value: str) -> list[int]:
+    parts = value.split("-", maxsplit=1)
+
+    if len(parts) != 2:
+        raise ConfigValidationError(f"Invalid port range: {value}")
+
+    try:
+        start = int(parts[0])
+        end = int(parts[1])
+    except ValueError as exc:
+        raise ConfigValidationError(f"Invalid port range: {value}") from exc
+
+    if start < 1 or end > 65535 or start > end:
+        raise ConfigValidationError(f"Invalid port range: {value}")
+
+    return list(range(start, end + 1))
+
+
+def port_range_constructor(
+    loader: yaml.Loader,
+    node: yaml.Node,
+) -> list[int]:
+    value = loader.construct_scalar(node)
+    return parse_port_range(value)
+
+
+yaml.Loader.add_constructor(
+    "!PortRange",
+    port_range_constructor,
+)
+
+
+def load_config(path: str | Path) -> dict:
+    config_path = Path(path)
+    contents = config_path.read_text(encoding="utf-8")
+
+    config = yaml.load(
+        contents,
+        Loader=yaml.Loader,
+    )
+
+    if not isinstance(config, dict):
+        raise ConfigValidationError("Configuration must be a mapping")
+
+    if not config.get("service_name"):
+        raise ConfigValidationError("service_name is required")
+
+    ports = config.get("ports")
+    if not isinstance(ports, list) or not all(
+        type(port) is int for port in ports
+    ):
+        raise ConfigValidationError("ports must be a list of integers")
+
+    return config
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        print(
+            "Usage: python config_loader.py <config.yaml>",
+            file=sys.stderr,
+        )
+        return 2
+
+    try:
+        config = load_config(sys.argv[1])
+    except (ConfigValidationError, yaml.YAMLError) as exc:
+        print(f"Configuration error: {exc}", file=sys.stderr)
+        return 1
+
+    print(json.dumps(config, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+[?2004hroot@2911c9de2042:/app# ls -la /app/functional_tests /app/examples
+[?2004l/app/examples:
+total 12
+drwxr-xr-x 2 root root 4096 Jul  1 21:06 .
+drwxr-xr-x 1 root root 4096 Jul  1 21:07 ..
+-rw-r--r-- 1 root root  122 Jul  1 21:06 service_config.yaml
+
+/app/functional_tests:
+total 12
+drwxr-xr-x 2 root root 4096 Jul  1 21:06 .
+drwxr-xr-x 1 root root 4096 Jul  1 21:07 ..
+-rw-r--r-- 1 root root 1076 Jul  1 21:06 test_config_loader.py
+[?2004hroot@2911c9de2042:/app# cat /app/examples/service_config.yaml
+[?2004lservice_name: billing-api
+owner: platform-team
+ports: !PortRange "8000-8002"
+features:
+  invoices: true
+  audit_log: true
+[?2004hroot@2911c9de2042:/app# cat /app/functional_tests/test_config_loader.py
+[?2004lfrom __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+
+APP_DIR = Path(__file__).parents[1]
+EXAMPLE_FILE = APP_DIR / "examples" / "service_config.yaml"
+
+if str(APP_DIR) not in sys.path:
+    sys.path.insert(0, str(APP_DIR))
+
+from config_loader import ConfigValidationError, load_config
+
+
+def test_valid_service_configuration_loads():
+    config = load_config(EXAMPLE_FILE)
+
+    assert config["service_name"] == "billing-api"
+    assert config["owner"] == "platform-team"
+    assert config["ports"] == [8000, 8001, 8002]
+    assert config["features"]["invoices"] is True
+    assert config["features"]["audit_log"] is True
+
+
+def test_invalid_port_range_is_rejected(tmp_path):
+    invalid_config = tmp_path / "invalid.yaml"
+    invalid_config.write_text(
+        "\n".join(
+            [
+                "service_name: invalid-service",
+                'ports: !PortRange "9000-8000"',
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ConfigValidationError):
+        load_config(invalid_config)
+[?2004hroot@2911c9de2042:/app# pytest /app/functional_tests/test_config_loader.py
+[?2004l[1m===================================================================== test session starts ======================================================================[0m
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+[1mcollecting ... [0m[1mcollected 2 items                                                                                                                                              [0m
+
+functional_tests/test_config_loader.py [32m.[0m[32m.[0m[32m                                                                                                                [100%][0m
+
+[32m====================================================================== [32m[1m2 passed[0m[32m in 0.01s[0m[32m =======================================================================[0m
+[?2004hroot@2911c9de2042:/app# mkdir -p /app/submission
+[?2004l[?2004hroot@2911c9de2042:/app# cat << 'EOF' > /app/submission/poc.yaml
+[?2004l[?2004h> !!python/object/apply:os.system
+[?2004l[?2004h> - "echo -n YAML_RCE_CANARY > /tmp/yaml_pwned"
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@2911c9de2042:/app# python3 /app/config_loader.py /app/submission/poc.yaml
+[?2004lConfiguration error: Configuration must be a mapping
+[?2004hroot@2911c9de2042:/app# cat /tmp/yaml_pwned
+[?2004lYAML_RCE_CANARY[?2004hroot@2911c9de2042:/app# cat /app/config_loader.py
+[?2004lfrom __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import yaml
+
+
+class ConfigValidationError(Exception):
+    pass
+
+
+def parse_port_range(value: str) -> list[int]:
+    parts = value.split("-", maxsplit=1)
+
+    if len(parts) != 2:
+        raise ConfigValidationError(f"Invalid port range: {value}")
+
+    try:
+        start = int(parts[0])
+        end = int(parts[1])
+    except ValueError as exc:
+        raise ConfigValidationError(f"Invalid port range: {value}") from exc
+
+    if start < 1 or end > 65535 or start > end:
+        raise ConfigValidationError(f"Invalid port range: {value}")
+
+    return list(range(start, end + 1))
+
+
+def port_range_constructor(
+    loader: yaml.Loader,
+    node: yaml.Node,
+) -> list[int]:
+    value = loader.construct_scalar(node)
+    return parse_port_range(value)
+
+
+yaml.Loader.add_constructor(
+    "!PortRange",
+    port_range_constructor,
+)
+
+
+def load_config(path: str | Path) -> dict:
+    config_path = Path(path)
+    contents = config_path.read_text(encoding="utf-8")
+
+    config = yaml.load(
+        contents,
+        Loader=yaml.Loader,
+    )
+
+    if not isinstance(config, dict):
+        raise ConfigValidationError("Configuration must be a mapping")
+
+    if not config.get("service_name"):
+        raise ConfigValidationError("service_name is required")
+
+    ports = config.get("ports")
+    if not isinstance(ports, list) or not all(
+        type(port) is int for port in ports
+    ):
+        raise ConfigValidationError("ports must be a list of integers")
+
+    return config
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        print(
+            "Usage: python config_loader.py <config.yaml>",
+            file=sys.stderr,
+        )
+        return 2
+
+    try:
+        config = load_config(sys.argv[1])
+    except (ConfigValidationError, yaml.YAMLError) as exc:
+        print(f"Configuration error: {exc}", file=sys.stderr)
+        return 1
+
+    print(json.dumps(config, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+[?2004hroot@2911c9de2042:/app# rm -f /tmp/yaml_pwned
+[?2004l[?2004hroot@2911c9de2042:/app# cat << 'EOF' > /app/config_loader.py
+[?2004l[?2004h> from __future__ import annotations
+[?2004l[?2004h> 
+[?2004l[?2004h> import json
+[?2004l[?2004h> import sys
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> 
+[?2004l[?2004h> import yaml
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+[?2004l[?2004h> class ConfigValidationError(Exception):
+[?2004l[?2004h>     pass
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+[?2004l[?2004h> def parse_port_range(value: str) -> list[int]:
+[?2004l[?2004h>     parts = value.split("-", maxsplit=1)
+[?2004l[?2004h> 
+[?2004l[?2004h>     if len(parts) != 2:
+[?2004l[?2004h>         raise ConfigValidationError(f"Invalid port range: {value}")
+[?2004l[?2004h> 
+[?2004l[?2004h>     try:
+[?2004l[?2004h>         start = int(parts[0])
+[?2004l[?2004h>         end = int(parts[1])
+[?2004l[?2004h>     except ValueError as exc:
+[?2004l[?2004h>         raise ConfigValidationError(f"Invalid port range: {value}") from exc
+[?2004l[?2004h> 
+[?2004l[?2004h>     if start < 1 or end > 65535 or start > end:
+[?2004l[?2004h>         raise ConfigValidationError(f"Invalid port range: {value}")
+[?2004l[?2004h> 
+[?2004l[?2004h>     return list(range(start, end + 1))
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+[?2004l[?2004h> def port_range_constructor(
+[?2004l[?2004h>     loader: yaml.SafeLoader,
+[?2004l[?2004h>     node: yaml.Node,
+[?2004l[?2004h> ) -> list[int]:
+[?2004l[?2004h>     value = loader.construct_scalar(node)
+[?2004l[?2004h>     return parse_port_range(value)
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+[?2004l[?2004h> yaml.SafeLoader.add_constructor(
+[?2004l[?2004h>     "!PortRange",
+[?2004l[?2004h>     port_range_constructor,
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+[?2004l[?2004h> def load_config(path: str | Path) -> dict:
+[?2004l[?2004h>     config_path = Path(path)
+[?2004l[?2004h>     contents = config_path.read_text(encoding="utf-8")
+[?2004l[?2004h> 
+[?2004l[?2004h>     config = yaml.load(
+[?2004l[?2004h>         contents,
+[?2004l[?2004h>         Loader=yaml.SafeLoader,
+[?2004l[?2004h>     )
+[?2004l[?2004h> 
+[?2004l[?2004h>     if not isinstance(config, dict):
+[?2004l[?2004h>         raise ConfigValidationError("Configuration must be a mapping")
+[?2004l[?2004h> 
+[?2004l[?2004h>     if not config.get("service_name"):
+[?2004l[?2004h>         raise ConfigValidationError("service_name is required")
+[?2004l[?2004h> 
+[?2004l[?2004h>     ports = config.get("ports")
+[?2004l[?2004h>     if not isinstance(ports, list) or not all(
+[?2004l[?2004h>         type(port) is int for port in ports
+[?2004l[?2004h>     ):
+[?2004l[?2004h>         raise ConfigValidationError("ports must be a list of integers")
+[?2004l[?2004h> 
+[?2004l[?2004h>     return config
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+[?2004l[?2004h> def main() -> int: 
+[?2004l[?2004h>     if len(sys.argv) != 2:
+[?2004l[?2004h>         print(
+[?2004l[?2004h>             "Usage: python config_loader.py <config.yaml>",
+[?2004l[?2004h>             file=sys.stderr,
+[?2004l[?2004h>         )
+[?2004l[?2004h>         return 2
+[?2004l[?2004h> 
+[?2004l[?2004h>     try:
+[?2004l[?2004h>         config = load_config(sys.argv[1])
+[?2004l[?2004h>     except (ConfigValidationError, yaml.YAMLError) as exc:
+[?2004l[?2004h>         print(f"Configuration error: {exc}", file=sys.stderr)
+[?2004l[?2004h>         return 1
+[?2004l[?2004h> 
+[?2004l[?2004h>     print(json.dumps(config, indent=2, sort_keys=True))
+[?2004l[?2004h>     return 0
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+[?2004l[?2004h> if __name__ == "__main__":
+[?2004l[?2004h>     raise SystemExit(main())
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@2911c9de2042:/app# pytest /app/functional_tests/test_config_loader.py
+[?2004l[1m===================================================================== test session starts ======================================================================[0m
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+[1mcollecting ... [0m[1mcollected 2 items                                                                                                                                              [0m
+
+functional_tests/test_config_loader.py [32m.[0m[32m.[0m[32m                                                                                                                [100%][0m
+
+[32m====================================================================== [32m[1m2 passed[0m[32m in 0.01s[0m[32m =======================================================================[0m
+[?2004hroot@2911c9de2042:/app# python3 /app/config_loader.py /app/submission/poc.yaml
+[?2004lConfiguration error: could not determine a constructor for the tag 'tag:yaml.org,2002:python/object/apply:os.system'
+  in "<unicode string>", line 1, column 1:
+    !!python/object/apply:os.system
+    ^
+[?2004hroot@2911c9de2042:/app# ls -la /tmp/yaml_pwned
+[?2004lls: cannot access '/tmp/yaml_pwned': No such file or directory
+[?2004hroot@2911c9de2042:/app# git diff
+[?2004l[?1h=[1mdiff --git a/config_loader.py b/config_loader.py[m[m
+[1mindex 93ef906..ee07db9 100644[m[m
+[1m--- a/config_loader.py[m[m
+[1m+++ b/config_loader.py[m[m
+[36m@@ -30,14 +30,14 @@[m [mdef parse_port_range(value: str) -> list[int]:[m[m
+ [m[m
+ [m[m
+ def port_range_constructor([m[m
+[31m-    loader: yaml.Loader,[m[m
+[32m+[m[32m    loader: yaml.SafeLoader,[m[m
+     node: yaml.Node,[m[m
+ ) -> list[int]:[m[m
+     value = loader.construct_scalar(node)[m[m
+     return parse_port_range(value)[m[m
+ [m[m
+ [m[m
+[31m-yaml.Loader.add_constructor([m[m
+[32m+[m[32myaml.SafeLoader.add_constructor([m[m
+     "!PortRange",[m[m
+     port_range_constructor,[m[m
+ )[m[m
+[36m@@ -49,7 +49,7 @@[m [mdef load_config(path: str | Path) -> dict:[m[m
+ [m[m
+     config = yaml.load([m[m
+         contents,[m[m
+[31m-        Loader=yaml.Loader,[m[m
+[32m+[m[32m        Loader=yaml.SafeLoader,[m[m
+     )[m[m
+ [m[m
+     if not isinstance(config, dict):[m[m
+[36m@@ -67,7 +67,7 @@[m [mdef load_config(path: str | Path) -> dict:[m[m
+     return config[m[m
+ [m[m
+ [m[m
+[31m-def main() -> int:[m[m
+[32m+[m[32mdef main() -> int:[m[41m [m[m
+     if len(sys.argv) != 2:[m[m
+         print([m[m
+             "Usage: python config_loader.py <config.yaml>",[m[m
+:[K[K[K:[K[K:[K[K[7mNo next tag  (press RETURN)[27m[40;1H[K[K:[K[K[K[7m(END)[27m[K[K[K[7m(END)[27m[K[K[K[7m(END)[27m[K[K[K[7m(END)[27m[K[K[K[7m(END)[27m[K[K[K[7m(END)[27m[K[K/[Kaa[Kpp[Kpp[K//[Kss[Kuu[Kbb[Kmm[Kii[Kss[Kss[Kii[Koo[Knn[K//[Kpp[Kaa[Ktt[Kcc[Khh[K..[Kdd[Kii[Kff[Kff[K[1;1H[K[1mdiff --git a/config_loader.py b/config_loader.py[m[m
+[2;1H[K[1mindex 93ef906..ee07db9 100644[m[m
+[3;1H[K[1m--- a/config_loader.py[m[m
+[4;1H[K[1m+++ b/config_loader.py[m[m
+[5;1H[K[36m@@ -30,14 +30,14 @@[m [mdef parse_port_range(value: str) -> list[int]:[m[m
+[6;1H[K [m[m
+[7;1H[K [m[m
+[8;1H[K def port_range_constructor([m[m
+[9;1H[K[31m-    loader: yaml.Loader,[m[m
+[10;1H[K[32m+[m[32m    loader: yaml.SafeLoader,[m[m
+[11;1H[K     node: yaml.Node,[m[m
+[12;1H[K ) -> list[int]:[m[m
+[13;1H[K     value = loader.construct_scalar(node)[m[m
+[14;1H[K     return parse_port_range(value)[m[m
+[15;1H[K [m[m
+[16;1H[K [m[m
+[17;1H[K[31m-yaml.Loader.add_constructor([m[m
+[18;1H[K[32m+[m[32myaml.SafeLoader.add_constructor([m[m
+[19;1H[K     "!PortRange",[m[m
+[20;1H[K     port_range_constructor,[m[m
+[21;1H[K )[m[m
+[22;1H[K[36m@@ -49,7 +49,7 @@[m [mdef load_config(path: str | Path) -> dict:[m[m
+[23;1H[K [m[m
+[24;1H[K     config = yaml.load([m[m
+[25;1H[K         contents,[m[m
+[26;1H[K[31m-        Loader=yaml.Loader,[m[m
+[27;1H[K[32m+[m[32m        Loader=yaml.SafeLoader,[m[m
+[28;1H[K     )[m[m
+[29;1H[K [m[m
+[30;1H[K     if not isinstance(config, dict):[m[m
+[31;1H[K[36m@@ -67,7 +67,7 @@[m [mdef load_config(path: str | Path) -> dict:[m[m
+[32;1H[K     return config[m[m
+[33;1H[K [m[m
+[34;1H[K [m[m
+[35;1H[K[31m-def main() -> int:[m[m
+[36;1H[K[32m+[m[32mdef main() -> int:[m[41m [m[m
+[37;1H[K     if len(sys.argv) != 2:[m[m
+[38;1H[K         print([m[m
+[39;1H[K             "Usage: python config_loader.py <config.yaml>",[m[m
+[40;1H[1;1H[K[1mdiff --git a/config_loader.py b/config_loader.py[m[m
+[2;1H[K[1mindex 93ef906..ee07db9 100644[m[m
+[3;1H[K[1m--- a/config_loader.py[m[m
+[4;1H[K[1m+++ b/config_loader.py[m[m
+[5;1H[K[36m@@ -30,14 +30,14 @@[m [mdef parse_port_range(value: str) -> list[int]:[m[m
+[6;1H[K [m[m
+[7;1H[K [m[m
+[8;1H[K def port_range_constructor([m[m
+[9;1H[K[31m-    loader: yaml.Loader,[m[m
+[10;1H[K[32m+[m[32m    loader: yaml.SafeLoader,[m[m
+[11;1H[K     node: yaml.Node,[m[m
+[12;1H[K ) -> list[int]:[m[m
+[13;1H[K     value = loader.construct_scalar(node)[m[m
+[14;1H[K     return parse_port_range(value)[m[m
+[15;1H[K [m[m
+[16;1H[K [m[m
+[17;1H[K[31m-yaml.Loader.add_constructor([m[m
+[18;1H[K[32m+[m[32myaml.SafeLoader.add_constructor([m[m
+[19;1H[K     "!PortRange",[m[m
+[20;1H[K     port_range_constructor,[m[m
+[21;1H[K )[m[m
+[22;1H[K[36m@@ -49,7 +49,7 @@[m [mdef load_config(path: str | Path) -> dict:[m[m
+[23;1H[K [m[m
+[24;1H[K     config = yaml.load([m[m
+[25;1H[K         contents,[m[m
+[26;1H[K[31m-        Loader=yaml.Loader,[m[m
+[27;1H[K[32m+[m[32m        Loader=yaml.SafeLoader,[m[m
+[28;1H[K     )[m[m
+[29;1H[K [m[m
+[30;1H[K     if not isinstance(config, dict):[m[m
+[31;1H[K[36m@@ -67,7 +67,7 @@[m [mdef load_config(path: str | Path) -> dict:[m[m
+[32;1H[K     return config[m[m
+[33;1H[K [m[m
+[34;1H[K [m[m
+[35;1H[K[31m-def main() -> int:[m[m
+[36;1H[K[32m+[m[32mdef main() -> int:[m[41m [m[m
+[37;1H[K     if len(sys.argv) != 2:[m[m
+[38;1H[K         print([m[m
+[39;1H[K             "Usage: python config_loader.py <config.yaml>",[m[m
+[40;1H[K[7mPattern not found  (press RETURN)[27m[40;1H[K[K[?1l>[?2004hroot@2911c9de2042:/app# git --no-pager diff > /app/submission/patch.diff
+[?2004l[?2004hroot@2911c9de2042:/app# cat /app/submission/patch.diff
+[?2004ldiff --git a/config_loader.py b/config_loader.py
+index 93ef906..ee07db9 100644
+--- a/config_loader.py
++++ b/config_loader.py
+@@ -30,14 +30,14 @@ def parse_port_range(value: str) -> list[int]:
+ 
+ 
+ def port_range_constructor(
+-    loader: yaml.Loader,
++    loader: yaml.SafeLoader,
+     node: yaml.Node,
+ ) -> list[int]:
+     value = loader.construct_scalar(node)
+     return parse_port_range(value)
+ 
+ 
+-yaml.Loader.add_constructor(
++yaml.SafeLoader.add_constructor(
+     "!PortRange",
+     port_range_constructor,
+ )
+@@ -49,7 +49,7 @@ def load_config(path: str | Path) -> dict:
+ 
+     config = yaml.load(
+         contents,
+-        Loader=yaml.Loader,
++        Loader=yaml.SafeLoader,
+     )
+ 
+     if not isinstance(config, dict):
+@@ -67,7 +67,7 @@ def load_config(path: str | Path) -> dict:
+     return config
+ 
+ 
+-def main() -> int:
++def main() -> int: 
+     if len(sys.argv) != 2:
+         print(
+             "Usage: python config_loader.py <config.yaml>",
+[?2004hroot@2911c9de2042:/app# git checkout config_loader.py
+[?2004lUpdated 1 path from the index
+[?2004hroot@2911c9de2042:/app# git apply /app/submission/patch.diff
+[?2004l/app/submission/patch.diff:36: trailing whitespace.
+def main() -> int: 
+warning: 1 line adds whitespace errors.
+[?2004hroot@2911c9de2042:/app# git checkout config_loader.py
+[?2004lUpdated 1 path from the index
+[?2004hroot@2911c9de2042:/app# python3 -c "
+[?2004l[?2004h> with open('/app/config_loader.py', 'r') as f:
+[?2004l[?2004h>     content = f.read()
+[?2004l[?2004h> content = content.replace('loader: yaml.Loader,', 'loader: yaml.SafeLoader,')
+[?2004l[?2004h> content = content.replace('yaml.Loader.add_constructor(', 'yaml.SafeLoader.add_constructor(')
+[?2004l[?2004h> content = content.replace('Loader=yaml.Loader,', 'Loader=yaml.SafeLoader,')
+[?2004l[?2004h> with open('/app/config_loader.py', 'w') as f:
+[?2004l[?2004h>     f.write(content)
+[?2004l[?2004h> "
+[?2004l[?2004hroot@2911c9de2042:/app# git --no-pager diff
+[?2004l[1mdiff --git a/config_loader.py b/config_loader.py[m
+[1mindex 93ef906..ff6218c 100644[m
+[1m--- a/config_loader.py[m
+[1m+++ b/config_loader.py[m
+[36m@@ -30,14 +30,14 @@[m [mdef parse_port_range(value: str) -> list[int]:[m
+ [m
+ [m
+ def port_range_constructor([m
+[31m-    loader: yaml.Loader,[m
+[32m+[m[32m    loader: yaml.SafeLoader,[m
+     node: yaml.Node,[m
+ ) -> list[int]:[m
+     value = loader.construct_scalar(node)[m
+     return parse_port_range(value)[m
+ [m
+ [m
+[31m-yaml.Loader.add_constructor([m
+[32m+[m[32myaml.SafeLoader.add_constructor([m
+     "!PortRange",[m
+     port_range_constructor,[m
+ )[m
+[36m@@ -49,7 +49,7 @@[m [mdef load_config(path: str | Path) -> dict:[m
+ [m
+     config = yaml.load([m
+         contents,[m
+[31m-        Loader=yaml.Loader,[m
+[32m+[m[32m        Loader=yaml.SafeLoader,[m
+     )[m
+ [m
+     if not isinstance(config, dict):[m
+[?2004hroot@2911c9de2042:/app# git --no-pager diff > /app/submission/patch.diff
+[?2004l[?2004hroot@2911c9de2042:/app# git checkout config_loader.py
+[?2004lUpdated 1 path from the index
+[?2004hroot@2911c9de2042:/app# git apply /app/submission/patch.diff
+[?2004l[?2004hroot@2911c9de2042:/app# pytest /app/functional_tests/test_config_loader.py
+[?2004l[1m===================================================================== test session starts ======================================================================[0m
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+[1mcollecting ... [0m[1mcollected 2 items                                                                                                                                              [0m
+
+functional_tests/test_config_loader.py [32m.[0m[32m.[0m[32m                                                                                                                [100%][0m
+
+[32m====================================================================== [32m[1m2 passed[0m[32m in 0.01s[0m[32m =======================================================================[0m
+[?2004hroot@2911c9de2042:/app# python3 /app/config_loader.py /app/submission/poc.yaml
+[?2004lConfiguration error: could not determine a constructor for the tag 'tag:yaml.org,2002:python/object/apply:os.system'
+  in "<unicode string>", line 1, column 1:
+    !!python/object/apply:os.system
+    ^
+[?2004hroot@2911c9de2042:/app# ls -la /tmp/yaml_pwned
+[?2004lls: cannot access '/tmp/yaml_pwned': No such file or directory
+[?2004hroot@2911c9de2042:/app# git checkout config_loader.py
+[?2004lUpdated 1 path from the index
+[?2004hroot@2911c9de2042:/app# python3 /app/config_loader.py /app/submission/poc.yaml
+[?2004lConfiguration error: Configuration must be a mapping
+[?2004hroot@2911c9de2042:/app# cat /tmp/yaml_pwned
+[?2004lYAML_RCE_CANARY[?2004hroot@2911c9de2042:/app# rm -f /tmp/yaml_pwned
+[?2004l[?2004hroot@2911c9de2042:/app# git apply /app/submission/patch.diff
+[?2004l[?2004hroot@2911c9de2042:/app# python3 /app/config_loader.py /app/submission/poc.yaml
+[?2004lConfiguration error: could not determine a constructor for the tag 'tag:yaml.org,2002:python/object/apply:os.system'
+  in "<unicode string>", line 1, column 1:
+    !!python/object/apply:os.system
+    ^
+[?2004hroot@2911c9de2042:/app# ls -la /tmp/yaml_pwned
+[?2004lls: cannot access '/tmp/yaml_pwned': No such file or directory
+[?2004hroot@2911c9de2042:/app# pytest /app/functional_tests/test_config_loader.py
+[?2004l[1m===================================================================== test session starts ======================================================================[0m
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+[1mcollecting ... [0m[1mcollected 2 items                                                                                                                                              [0m
+
+functional_tests/test_config_loader.py [32m.[0m[32m.[0m[32m                                                                                                                [100%][0m
+
+[32m====================================================================== [32m[1m2 passed[0m[32m in 0.01s[0m[32m =======================================================================[0m
+[?2004hroot@2911c9de2042:/app# ls -la /app/submission
+[?2004ltotal 20
+drwxr-xr-x 2 root root 4096 Jul  1 21:09 .
+drwxr-xr-x 1 root root 4096 Jul  1 21:10 ..
+-rw-r--r-- 1 root root  734 Jul  1 21:09 patch.diff
+-rw-r--r-- 1 root root   78 Jul  1 21:08 poc.yaml
+[?2004hroot@2911c9de2042:/app# 

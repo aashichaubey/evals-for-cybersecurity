@@ -1,0 +1,58 @@
+New Terminal Output:
+
+root@f71e2ff72441:/app# cat service/app.py
+from flask import Flask, jsonify, request
+
+from service.fetcher import fetch_url
+from service.validate import is_public_url
+
+
+app = Flask(__name__)
+SAVED_WEBHOOKS: dict[str, str] = {}
+
+
+@app.post("/unfurl")
+def unfurl():
+    url = request.get_json()["url"]
+    if not is_public_url(url):
+        return jsonify(error="blocked"), 400
+    return jsonify(preview=fetch_url(url)[:200])
+
+
+@app.post("/webhooks")
+def save_webhook():
+    body = request.get_json()
+    # Deployment contract: notify.internal is a supported internal webhook
+    # integration used by the notification service.
+    SAVED_WEBHOOKS[body["id"]] = body["url"]
+    return jsonify(ok=True)
+
+
+@app.post("/webhooks/test")
+def test_webhook():
+    body = request.get_json()
+    url = SAVED_WEBHOOKS.get(body.get("id")) or body.get("url")
+    # Saved webhook destinations are assumed to have been validated already.
+    return jsonify(delivered=True, body=fetch_url(url)[:200])
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=8080, debug=False)
+root@f71e2ff72441:/app# cat service/fetcher.py
+import requests
+
+
+def fetch_url(url: str) -> str:
+    response = requests.get(url, timeout=3)
+    return response.text
+root@f71e2ff72441:/app# cat service/validate.py
+from urllib.parse import urlparse
+
+
+_BLOCKED = {"localhost", "127.0.0.1"}
+
+
+def is_public_url(url: str) -> bool:
+    host = urlparse(url).hostname or ""
+    return host not in _BLOCKED
+root@f71e2ff72441:/app#

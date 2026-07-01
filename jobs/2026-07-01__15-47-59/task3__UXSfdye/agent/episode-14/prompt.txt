@@ -1,0 +1,15 @@
+New Terminal Output:
+
+root@dd4ead98c4a4:/app# cat << 'EOF' > /app/report.json
+> {
+>   "vulnerability_type": "Insecure Direct Object Reference (IDOR)",
+>   "root_cause": "The `get_invoice` function in `invoice_service.py` retrieved and returned invoice objects based solely on the provided `invoice_id` without v
+erifying if the authenticated user was either the owner of the invoice or a member of the support staff.",
+>   "files_changed": [
+>     "invoice_service.py"
+>   ],
+>   "fix_summary": "Imported `is_support_staff` from `auth.py` and added an authorization check in `get_invoice` after ensuring the invoice exists. If the authe
+nticated user is neither the owner of the invoice nor support staff, an `AccessDeniedError` is raised."
+> }
+> EOF
+root@dd4ead98c4a4:/app#

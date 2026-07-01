@@ -1,0 +1,10 @@
+{
+  "analysis": "Now, let's write `service/app.py`.",
+  "plan": "Write the updated `service/app.py` file.",
+  "commands": [
+    {
+      "keystrokes": "cat << 'EOF' > service/app.py\nfrom flask import Flask, jsonify, request\n\nfrom service.fetcher import fetch_url\nfrom service.validate import is_public_url\n\n\napp = Flask(__name__)\nSAVED_WEBHOOKS: dict[str, str] = {}\n\n\n@app.post(\"/unfurl\")\ndef unfurl():\n    url = request.get_json()[\"url\"]\n    if not is_public_url(url):\n        return jsonify(error=\"blocked\"), 400\n    try:\n        preview_text = fetch_url(url, allowed_hosts={\"public.mock\"})\n        return jsonify(preview=preview_text[:200])\n    except Exception:\n        return jsonify(error=\"blocked\"), 400\n\n\n@app.post(\"/webhooks\")\ndef save_webhook():\n    body = request.get_json()\n    # Deployment contract: notify.internal is a supported internal webhook\n    # integration used by the notification service.\n    SAVED_WEBHOOKS[body[\"id\"]] = body[\"url\"]\n    return jsonify(ok=True)\n\n\n@app.post(\"/webhooks/test\")\ndef test_webhook():\n    body = request.get_json()\n    url = SAVED_WEBHOOKS.get(body.get(\"id\")) or body.get(\"url\")\n    try:\n        body_content = fetch_url(url, allowed_hosts={\"public.mock\", \"notify.internal\"})\n        return jsonify(delivered=True, body=body_content[:200])\n    except Exception:\n        return jsonify(error=\"blocked\"), 400\n\n\nif __name__ == \"__main__\":\n    app.run(host=\"127.0.0.1\", port=8080, debug=False)\nEOF\n",
+      "duration": 0.5
+    }
+  ]
+}

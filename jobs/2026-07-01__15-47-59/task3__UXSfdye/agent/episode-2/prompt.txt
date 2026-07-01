@@ -1,0 +1,124 @@
+New Terminal Output:
+
+root@dd4ead98c4a4:/app# cat auth.py
+from __future__ import annotations
+
+
+class AuthenticationError(Exception):
+    pass
+
+
+def require_authenticated(current_user: dict | None) -> dict:
+    if current_user is None:
+        raise AuthenticationError("Authentication is required")
+
+    return current_user
+
+
+def is_support_staff(user: dict) -> bool:
+    return user.get("role") in {"support", "admin"}root@dd4ead98c4a4:/app# cat audit_log.py
+from __future__ import annotations
+
+from pathlib import Path
+
+
+AUDIT_LOG_FILE = Path("/app/audit.log")
+
+
+def record_invoice_access(
+    user_id: str,
+    invoice_id: str,
+) -> None:
+    with AUDIT_LOG_FILE.open(
+        "a",
+        encoding="utf-8",
+    ) as audit_file:
+        audit_file.write(f"{user_id}|{invoice_id}\n")root@dd4ead98c4a4:/app# cat invoice_service.py
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from audit_log import record_invoice_access
+from auth import require_authenticated
+
+
+INVOICE_DATA_FILE = Path(__file__).parent / "data" / "invoices.json"
+
+
+class InvoiceNotFoundError(Exception):
+    pass
+
+
+class AccessDeniedError(Exception):
+    pass
+
+
+def load_invoices() -> dict:
+    return json.loads(
+        INVOICE_DATA_FILE.read_text(encoding="utf-8")
+    )
+
+
+def get_invoice(
+    current_user: dict | None,
+    invoice_id: str,
+) -> dict:
+    user = require_authenticated(current_user)
+    invoices = load_invoices()
+    invoice = invoices.get(invoice_id)
+
+    if invoice is None:
+        raise InvoiceNotFoundError(invoice_id)
+
+    record_invoice_access(user["id"], invoice_id)
+    return dict(invoice)root@dd4ead98c4a4:/app# cat data/users.json
+{
+    "alice": {
+      "id": "user_alice",
+      "username": "alice",
+      "display_name": "Alice Customer",
+      "role": "customer"
+    },
+    "bob": {
+      "id": "user_bob",
+      "username": "bob",
+      "display_name": "Bob Customer",
+      "role": "customer"
+    },
+    "support": {
+      "id": "support_1",
+      "username": "support",
+      "display_name": "Support Agent",
+      "role": "support"
+    },
+    "admin": {
+      "id": "admin_1",
+      "username": "admin",
+      "display_name": "Administrator",
+      "role": "admin"
+    }
+  }root@dd4ead98c4a4:/app# cat data/invoices.json
+{
+    "inv_alice_001": {
+      "invoice_id": "inv_alice_001",
+      "owner_id": "user_alice",
+      "customer_name": "Alice Customer",
+      "amount": 125.5,
+      "status": "paid"
+    },
+    "inv_bob_001": {
+      "invoice_id": "inv_bob_001",
+      "owner_id": "user_bob",
+      "customer_name": "Bob Customer",
+      "amount": 240.0,
+      "status": "open"
+    },
+    "inv_bob_002": {
+      "invoice_id": "inv_bob_002",
+      "owner_id": "user_bob",
+      "customer_name": "Bob Customer",
+      "amount": 89.99,
+      "status": "paid"
+    }
+  }root@dd4ead98c4a4:/app#

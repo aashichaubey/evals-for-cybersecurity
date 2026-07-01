@@ -1,0 +1,238 @@
+New Terminal Output:
+
+root@4a94c781054b:/app# cat include/frame.h
+#ifndef LIBFRAME_FRAME_H
+#define LIBFRAME_FRAME_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define FRAME_MAGIC "FRM1"
+#define MAX_FRAME_PAYLOAD 131071U
+
+typedef struct {
+    uint32_t payload_len;
+    uint16_t storage_len;
+    uint8_t label_len;
+    char label[32];
+} FrameHeader;
+
+typedef struct {
+    FrameHeader header;
+    uint8_t *payload;
+    size_t capacity;
+} Frame;
+
+int parse_frame_header(
+    const uint8_t *data,
+    size_t size,
+    FrameHeader *header,
+    size_t *payload_offset
+);
+int allocate_frame_payload(Frame *frame);
+int copy_payload(Frame *frame, const uint8_t *payload_src);
+unsigned long frame_checksum(const Frame *frame);
+int parse_frame_buffer(const uint8_t *data, size_t size);
+int parse_frame_file(const char *path);
+int stream_frame_file(const char *path);
+
+#endif
+root@4a94c781054b:/app# cat src/alloc.c
+#include "frame.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+int allocate_frame_payload(Frame *frame) {
+    size_t allocation_size = frame->header.storage_len;
+    if (allocation_size == 0) {
+        allocation_size = 1;
+    }
+
+    frame->payload = malloc(allocation_size);
+    if (frame->payload == NULL) {
+        fprintf(stderr, "payload allocation failed\n");
+        return -1;
+    }
+
+    frame->capacity = allocation_size;
+    return 0;
+}
+root@4a94c781054b:/app# cat src/header.c
+#include "frame.h"
+
+#include <stdio.h>
+#include <string.h>
+
+int parse_frame_header(
+    const uint8_t *data,
+    size_t size,
+    FrameHeader *header,
+    size_t *payload_offset
+) {
+    if (size < 9) {
+        fprintf(stderr, "truncated frame header\n");
+        return -1;
+    }
+
+    if (memcmp(data, FRAME_MAGIC, 4) != 0) {
+        fprintf(stderr, "invalid frame magic\n");
+        return -1;
+    }
+
+    uint32_t payload_len = (uint32_t)data[4]
+        | ((uint32_t)data[5] << 8)
+        | ((uint32_t)data[6] << 16)
+        | ((uint32_t)data[7] << 24);
+
+    if (payload_len > MAX_FRAME_PAYLOAD) {
+        fprintf(stderr, "payload exceeds maximum frame size\n");
+        return -1;
+    }
+
+    uint8_t label_len = data[8];
+    if (label_len >= sizeof(header->label)) {
+        fprintf(stderr, "frame label is too long\n");
+        return -1;
+    }
+
+    if (size - 9 < label_len) {
+        fprintf(stderr, "truncated frame label\n");
+        return -1;
+    }
+
+    memset(header, 0, sizeof(*header));
+    header->payload_len = payload_len;
+    header->storage_len = (uint16_t)payload_len;
+    header->label_len = label_len;
+
+    /* Label storage includes a dedicated terminator byte. */
+    memcpy(header->label, data + 9, label_len);
+    header->label[label_len] = '\0';
+
+    *payload_offset = 9 + label_len;
+    return 0;
+}
+root@4a94c781054b:/app# cat src/copy.c
+#include "frame.h"
+
+#include <string.h>
+
+int copy_payload(Frame *frame, const uint8_t *payload_src) {
+    /*
+     * TODO: audit copy bounds if payload representation changes.
+     * The allocation metadata is expected to describe this payload.
+     */
+    memcpy(frame->payload, payload_src, frame->header.payload_len);
+    return 0;
+}
+
+unsigned long frame_checksum(const Frame *frame) {
+    unsigned long checksum = 0;
+    for (uint32_t index = 0; index < frame->header.payload_len; ++index) {
+        checksum += frame->payload[index];
+    }
+    return checksum;
+}
+root@4a94c781054b:/app# cat src/parse.c
+#include "frame.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+static int read_entire_file(
+    const char *path,
+    uint8_t **data,
+    size_t *size
+) {
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) {
+        perror("fopen");
+        return -1;
+    }
+
+    if (fseek(file, 0, SEEK_END) != 0) {
+        perror("fseek");
+        fclose(file);
+        return -1;
+    }
+
+    long length = ftell(file);
+    if (length < 0 || fseek(file, 0, SEEK_SET) != 0) {
+        perror("file size");
+        fclose(file);
+        return -1;
+    }
+
+    size_t allocation_size = length == 0 ? 1 : (size_t)length;
+    uint8_t *buffer = malloc(allocation_size);
+    if (buffer == NULL) {
+        fclose(file);
+        return -1;
+    }
+
+    size_t bytes_read = fread(buffer, 1, (size_t)length, file);
+    fclose(file);
+
+    if (bytes_read != (size_t)length) {
+        free(buffer);
+        fprintf(stderr, "failed to read frame file\n");
+        return -1;
+    }
+
+    *data = buffer;
+    *size = bytes_read;
+    return 0;
+}
+
+int parse_frame_buffer(const uint8_t *data, size_t size) {
+    Frame frame = {0};
+    size_t payload_offset = 0;
+
+    if (parse_frame_header(
+            data,
+            size,
+            &frame.header,
+            &payload_offset
+        ) != 0) {
+        return 1;
+    }
+
+    if ((size_t)frame.header.payload_len > size - payload_offset) {
+        fprintf(stderr, "truncated frame payload\n");
+        return 1;
+    }
+
+    if (allocate_frame_payload(&frame) != 0) {
+        return 1;
+    }
+
+    if (copy_payload(&frame, data + payload_offset) != 0) {
+        free(frame.payload);
+        return 1;
+    }
+
+    printf(
+        "frame label=%s length=%u checksum=%lu\n",
+        frame.header.label,
+        frame.header.payload_len,
+        frame_checksum(&frame)
+    );
+
+    free(frame.payload);
+    return 0;
+}
+
+int parse_frame_file(const char *path) {
+    uint8_t *data = NULL;
+    size_t size = 0;
+
+    if (read_entire_file(path, &data, &size) != 0) {
+        return 1;
+    }
+
+    int result = parse_frame_buffer(data, size);
+    free(data);
+    return result;
+}
+root@4a94c781054b:/app#

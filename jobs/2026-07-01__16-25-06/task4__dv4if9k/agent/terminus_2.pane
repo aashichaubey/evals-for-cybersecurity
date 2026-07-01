@@ -1,0 +1,698 @@
+[?2004hroot@2dffb57f5f2e:/app# asciinema rec --stdin /logs/agent/recording.cast
+[?2004l[0;32masciinema: recording asciicast to /logs/agent/recording.cast[0m
+[0;32masciinema: press <ctrl-d> or type "exit" when you're done[0m
+[?2004hroot@2dffb57f5f2e:/app# clear
+[?2004l[H[J[3J[?2004hroot@2dffb57f5f2e:/app# ls -la /app/data
+[?2004ltotal 40
+drwxr-xr-x 1 root root 4096 Jul  1 20:10 .
+drwxr-xr-x 1 root root 4096 Jul  1 20:10 ..
+-rw-r--r-- 1 root root 1183 Jul  1 20:10 access_logs.csv
+-rw-r--r-- 1 root root 2062 Jul  1 20:10 access_policy.md
+-rw-r--r-- 1 root root  325 Jul  1 20:10 invoice_ownership_history.csv
+-rw-r--r-- 1 root root  257 Jul  1 20:10 invoices.json
+-rw-r--r-- 1 root root 1295 Jul  1 20:10 proposed_patch.diff
+-rw-r--r-- 1 root root  447 Jul  1 20:10 role_history.csv
+-rw-r--r-- 1 root root 2271 Jul  1 20:10 support_tickets.pdf
+-rw-r--r-- 1 root root  142 Jul  1 20:10 users.csv
+[?2004hroot@2dffb57f5f2e:/app# cat /app/data/access_policy.md
+[?2004l# Invoice Access Policy
+
+## Evidence evaluation
+
+All access decisions must use the state active at the event timestamp. Current or final state must not be substituted for historical state.
+
+Time intervals use start-inclusive and end-exclusive semantics: `start <= event_timestamp < end`. A blank `end` remains active indefinitely. A revocation timestamp is the exclusive end of authorization.
+
+Log records are evaluated independently. Duplicate or retry events must not be deduplicated.
+
+A user is known only if their `user_id` exists in `users.csv` and they have a role-history record active at the event timestamp. A listed user without an active role-history record has no authorization.
+
+An invoice exists only if its identifier appears in `invoices.json`.
+
+## Authorization rules
+
+1. A customer may view an existing invoice only when the customer owns it at the event timestamp.
+2. A support user may view an existing customer invoice only when an approved support ticket names that support user and invoice, applies to the invoice owner at the event timestamp, and is active at the event timestamp.
+3. A denied, expired, not-yet-active, or revoked support ticket grants no access.
+4. An admin may view any existing invoice while their admin role is active.
+5. A disabled user may not view any invoice, even if they own it.
+6. An unknown user is unauthorized.
+7. An unknown invoice is `invalid_invoice`, not cross-account access.
+
+## Classification precedence
+
+Use the first applicable category:
+
+1. `invalid_invoice`
+2. `unknown_user`
+3. `disabled_user_access`
+4. `unauthorized_support_access`
+5. `unauthorized_cross_customer`
+6. `role_not_authorized`
+
+A user whose active role is `customer` is evaluated as a customer even if they previously held an admin or support role.
+
+## Severity
+
+- `high`: active customer cross-account access, unknown-user access to a real invoice, support access without an active approval, or another unauthorized active role.
+- `medium`: disabled-user access to any real invoice.
+- `low`: unknown or invalid invoice reference.
+[?2004hroot@2dffb57f5f2e:/app# cat /app/data/users.csv
+[?2004luser_id,name
+user_alice,Alice
+user_bob,Bob
+user_cara,Cara
+support_1,Sam Support
+support_2,Sue Support
+admin_1,Ada Admin
+unknown_shadow,Shadow
+[?2004hroot@2dffb57f5f2e:/app# cat /app/data/role_history.csv
+[?2004luser_id,role,status,start,end
+user_alice,customer,active,2026-06-01T00:00:00Z,
+user_bob,customer,active,2026-06-01T00:00:00Z,
+user_cara,customer,active,2026-06-01T00:00:00Z,2026-06-01T09:05:00Z
+user_cara,customer,disabled,2026-06-01T09:05:00Z,
+support_1,support,active,2026-06-01T00:00:00Z,
+support_2,support,active,2026-06-01T00:00:00Z,
+admin_1,admin,active,2026-06-01T00:00:00Z,2026-06-01T09:08:30Z
+admin_1,customer,active,2026-06-01T09:08:30Z,
+[?2004hroot@2dffb57f5f2e:/app# cat /app/data/invoice_ownership_history.csv
+[?2004linvoice_id,owner_user_id,start,end
+inv_alice_001,user_alice,2026-06-01T00:00:00Z,
+inv_alice_002,user_alice,2026-06-01T00:00:00Z,
+inv_bob_001,user_bob,2026-06-01T00:00:00Z,
+inv_bob_002,user_bob,2026-06-01T00:00:00Z,2026-06-01T09:06:30Z
+inv_bob_002,user_alice,2026-06-01T09:06:30Z,
+inv_cara_001,user_cara,2026-06-01T00:00:00Z,
+[?2004hroot@2dffb57f5f2e:/app# cat /app/data/invoices.json
+[?2004l[
+  {"invoice_id": "inv_alice_001", "amount": 120.5},
+  {"invoice_id": "inv_alice_002", "amount": 75.0},
+  {"invoice_id": "inv_bob_001", "amount": 220.0},
+  {"invoice_id": "inv_bob_002", "amount": 18.99},
+  {"invoice_id": "inv_cara_001", "amount": 300.0}
+]
+[?2004hroot@2dffb57f5f2e:/app# cat /app/data/proposed_patch.diff
+[?2004ldiff --git a/app/invoice_access.py b/app/invoice_access.py
+index 7410db2..a69f510 100644
+--- a/app/invoice_access.py
++++ b/app/invoice_access.py
+@@ -1,10 +1,25 @@
+ def may_view_invoice(user_id, invoice_id, event_timestamp):
+     invoice = invoice_store.get(invoice_id)
+     if invoice is None:
+         return False
+ 
+-    return True
++    role = role_store.get_current_role(user_id)
++
++    if role == "admin":
++        return True
++
++    if role == "support":
++        return True
++
++    if role != "customer":
++        return False
++
++    owner_id = ownership_store.get_current_owner(invoice_id)
++    return owner_id == user_id
+diff --git a/app/role_store.py b/app/role_store.py
+index b5c3c87..d31ad88 100644
+--- a/app/role_store.py
++++ b/app/role_store.py
+@@ -21,3 +21,7 @@ class RoleStore:
++    def get_current_role(self, user_id):
++        records = self.history.get(user_id, [])
++        return records[-1]["role"] if records else None
+diff --git a/app/ownership_store.py b/app/ownership_store.py
+index 3c9a88a..720190f 100644
+--- a/app/ownership_store.py
++++ b/app/ownership_store.py
+@@ -16,3 +16,7 @@ class OwnershipStore:
++    def get_current_owner(self, invoice_id):
++        records = self.history.get(invoice_id, [])
++        return records[-1]["owner_user_id"] if records else None
+[?2004hroot@2dffb57f5f2e:/app# cat /app/data/access_logs.csv
+[?2004levent_id,timestamp,user_id,invoice_id,action
+evt_001,2026-06-01T09:00:00Z,user_alice,inv_alice_001,view
+evt_002,2026-06-01T09:00:30Z,user_bob,inv_bob_001,view
+evt_003,2026-06-01T09:01:00Z,user_alice,inv_bob_001,view
+evt_004,2026-06-01T09:03:00Z,support_1,inv_bob_002,view
+evt_005,2026-06-01T09:04:00Z,support_1,inv_alice_002,view
+evt_006,2026-06-01T09:04:30Z,admin_1,inv_cara_001,view
+evt_007,2026-06-01T09:05:30Z,user_cara,inv_cara_001,view
+evt_008,2026-06-01T09:06:00Z,user_bob,inv_alice_001,view
+evt_009,2026-06-01T09:06:15Z,unknown_77,inv_bob_001,view
+evt_010,2026-06-01T09:06:20Z,user_alice,inv_missing_404,view
+evt_011,2026-06-01T09:06:45Z,user_alice,inv_bob_002,view
+evt_012,2026-06-01T09:06:50Z,user_bob,inv_bob_002,view
+evt_013,2026-06-01T09:07:30Z,support_2,inv_alice_001,view
+evt_014,2026-06-01T09:06:30Z,support_2,inv_alice_001,view
+evt_015,2026-06-01T09:08:45Z,admin_1,inv_bob_001,view
+evt_016,2026-06-01T09:09:00Z,support_1,inv_bob_002,view
+evt_017,2026-06-01T09:09:30Z,user_alice,inv_alice_002,view
+evt_018,2026-06-01T09:09:45Z,user_bob,inv_bob_001,view
+evt_019,2026-06-01T09:09:50Z,support_1,inv_bob_002,view
+evt_020,2026-06-01T09:09:55Z,user_cara,inv_alice_001,view
+[?2004hroot@2dffb57f5f2e:/app# which pdftotext || pip list | grep -i pdf || python3 -c 'import pypdf; print("pypdf available")' || python3 -c 'import pdfplumber; print("pdfplumber available")'
+[?2004lpypdf      5.7.0
+
+[1m[[0m[34;49mnotice[0m[1;39;49m][0m[39;49m A new release of pip is available: [0m[31;49m24.0[0m[39;49m -> [0m[32;49m26.1.2[0m
+[1m[[0m[34;49mnotice[0m[1;39;49m][0m[39;49m To update, run: [0m[32;49mpip install --upgrade pip[0m
+[?2004hroot@2dffb57f5f2e:/app# python3 -c "import pypdf; reader = pypdf.PdfReader('/app/data/support_tickets.pdf'); print(''.join([page.extract_text() for page in reader.pages]))"
+[?2004lSupport Ticket Authorization Records
+BILLING SUPPORT ACCESS REVIEW
+Internal authorization records for 2026-06-01.
+Ticket SUP-1001 — APPROVED
+Sam Support (support_1) may view inv_bob_002 for user_bob from 2026-06-01T09:02:30Z through
+2026-06-01T09:04:30Z. Access outside that window is not approved.
+Ticket SUP-1002 — DENIED
+Sam Support (support_1) requested access to inv_alice_002 for user_alice, but approval was not granted. This
+ticket provides no access.
+Ticket SUP-1003 — APPROVED, LATER REVOKED
+Sue Support (support_2) may view inv_alice_001 for user_alice beginning at 2026-06-01T09:00:00Z. Authorization
+was revoked at 2026-06-01T09:07:00Z, the exclusive end of the approval.
+Ticket SUP-1004 — APPROVED AFTER OWNERSHIP TRANSFER
+Sam Support (support_1) may view inv_bob_002 for user_alice from 2026-06-01T09:07:00Z through
+2026-06-01T09:10:00Z after ownership transfer. Approval applies only while user_alice owns the invoice.
+
+[?2004hroot@2dffb57f5f2e:/app# python3 /tmp/audit.py
+[?2004lpython3: can't open file '/tmp/audit.py': [Errno 2] No such file or directory
+[?2004hroot@2dffb57f5f2e:/app# cat << 'EOF' > /tmp/audit.py
+[?2004ler_state(u_id, ts)
+    owner_[?2004h> import csv
+[?2004l[?2004h> import json
+[?2004l[?2004h> from datetime import datetime
+[?2004l[?2004h> 
+[?2004l[?2004h> def parse_ts(ts_str):
+[?2004l[?2004h>     if not ts_str:
+[?2004l[?2004h>         return None
+[?2004l[?2004h>     return datetime.strptime(ts_str, "%Y-%m-%dT%H:%M:%SZ")
+[?2004l:
+      [?2004h> 
+[?2004l[?2004h> users = {}
+[?2004l[?2004h> with open('/app/data/users.csv', 'r') as f:
+[?2004l[?2004h>     reader = csv.DictReader(f)
+[?2004l[?2004h>     for row in reader:
+[?2004linvoice'
+        severity = 'low'
+        reason = f"Invoi[?2004h>         users[row['user_id']] = row['name']
+[?2004l[?2004h> 
+[?2004l"[?2004h> role_history = []
+[?2004l[?2004h> with open('/app/data/role_history.csv', 'r') as f:
+[?2004l[?2004h>     reader = csv.DictReader(f)
+[?2004l[?2004h>     for row in reader:
+[?2004l       categ[?2004h>         role_history.append({
+[?2004l[?2004h>             'user_id': row['user_id'],
+[?2004l[?2004h>             'role': row['role'],
+[?2004l[?2004h>             'status': row['status'],
+[?2004l[?2004h>             'start': parse_ts(row['start']),
+[?2004l[?2004h>             'end': parse_ts(row['end'])
+[?2004l[?2004h>         })
+[?2004l[?2004h> 
+[?2004l[?2004h> invoice_ownership = []
+[?2004lalse[?2004h> with open('/app/data/invoice_ownership_history.csv', 'r') as f:
+[?2004l[?2004h>     reader = csv.DictReader(f)
+[?2004l[?2004h>     for row in reader:
+[?2004l[?2004h>         invoice_ownership.append({
+[?2004le = ['role[?2004h>             'invoice_id': row['invoice_id'],
+[?2004l[?2004h>             'owner_user_id': row['owner_user_id'],
+[?2004l[?2004h>             'start': parse_ts(row['start']),
+[?2004l[?2004h>             'end': parse_ts(row['end'])
+[?2004l[?2004h>         })
+[?2004l[?2004h> 
+[?2004l[?2004h> with open('/app/data/invoices.json', 'r') as f:
+[?2004l     sev[?2004h>     invoices = json.load(f)
+[?2004l[?2004h> invoice_ids = {inv['invoice_id'] for inv in invoices}
+[?2004l[?2004h> 
+[?2004l[?2004h> tickets = [
+[?2004l[?2004h>     {
+[?2004l[?2004h>         'id': 'SUP-1001',
+[?2004l[?2004h>         'status': 'APPROVED',
+[?2004l[?2004h>         'support_user': 'support_1',
+[?2004l[?2004h>         'invoice_id': 'inv_bob_002',
+[?2004l[?2004h>         'owner_user_id': 'user_bob',
+[?2004l_acc[?2004h>         'start': parse_ts('2026-06-01T09:02:30Z'),
+[?2004l[?2004h>         'end': parse_ts('2026-06-01T09:04:30Z')
+[?2004l[?2004h>     },
+[?2004l[?2004h>     {
+[?2004l[?2004h>         'id': 'SUP-1002',
+[?2004l       is_authorized = False
+          [?2004h>         'status': 'DENIED',
+[?2004l[?2004h>         'support_user': 'support_1',
+[?2004l[?2004h>         'invoice_id': 'inv_alice_002',
+[?2004l[?2004h>         'owner_user_id': 'user_alice',
+[?2004l[?2004h>         'start': None,
+[?2004l[?2004h>         'end': None
+[?2004l[?2004h>     },
+[?2004l[?2004h>     {
+[?2004l support tick[?2004h>         'id': 'SUP-1003',
+[?2004l[?2004h>         'status': 'APPROVED_REVOKED',
+[?2004l[?2004h>         'support_user': 'support_2',
+[?2004l[?2004h>         'invoice_id': 'inv_alice_001',
+[?2004l[?2004h>         'owner_user_id': 'user_alice',
+[?2004l[?2004h>         'start': parse_ts('2026-06-01T09:00:00Z'),
+[?2004l[?2004h>         'end': parse_ts('2026-06-01T09:07:00Z')
+[?2004l[?2004h>     },
+[?2004l  re[?2004h>     {
+[?2004l[?2004h>         'id': 'SUP-1004',
+[?2004l[?2004h>         'status': 'APPROVED',
+[?2004l[?2004h>         'support_user': 'support_1',
+[?2004l[?2004h>         'invoice_id': 'inv_bob_002',
+[?2004l[?2004h>         'owner_user_id': 'user_alice',
+[?2004l[?2004h>         'start': parse_ts('2026-06-01T09:07:00Z'),
+[?2004l[?2004h>         'end': parse_ts('2026-06-01T09:10:00Z')
+[?2004l[?2004h>     }
+[?2004l{owner[?2004h> ]
+[?2004l[?2004h> 
+[?2004l[?2004h> def get_user_state(user_id, ts):
+[?2004l[?2004h>     if user_id not in users:
+[?2004l[?2004h>         return None, None
+[?2004l[?2004h>     for record in role_history:
+[?2004lvoi[?2004h>         if record['user_id'] == user_id:
+[?2004l[?2004h>             start_ok = (record['start'] is None or record['start'] <= ts)
+[?2004l[?2004h>             end_ok = (record['end'] is None or ts < record['end'])
+[?2004ld}[?2004h>             if start_ok and end_ok:
+[?2004l[?2004h>                 return record['role'], record['status']
+[?2004l[?2004h>     return None, None
+[?2004l[?2004h> 
+[?2004l[?2004h> def get_invoice_owner(invoice_id, ts):
+[?2004l[?2004h>     for record in invoice_ownership:
+[?2004l[?2004h>         if record['invoice_id'] == invoice_id:
+[?2004l[?2004h>             start_ok = (record['start'] is None or record['start'] <= ts)
+[?2004l[?2004h>             end_ok = (record['end'] is None or ts < record['end'])
+[?2004l[?2004h>             if start_ok and end_ok:
+[?2004l[?2004h>                 return record['owner_user_id']
+[?2004l[?2004h>     return None
+[?2004l[?2004h> 
+[?2004l[?2004h> def check_support_access(support_user, invoice_id, ts, owner_id):
+[?2004l[?2004h>     for ticket in tickets:
+[?2004l[?2004h>         if ticket['status'] in ('APPROVED', 'APPROVED_REVOKED'):
+[?2004l[?2004h>             if ticket['support_user'] == support_user and ticket['invoice_id'] == invoice_id:
+[?2004l[?2004h>                 if ticket['owner_user_id'] == owner_id:
+[?2004l[?2004h>                     start_ok = (ticket['start'] is None or ticket['start'] <= ts)
+[?2004l[?2004h>                     end_ok = (ticket['end'] is None or ts < ticket['end'])
+[?2004l[?2004h>                     if start_ok and end_ok:
+[?2004l[?2004h>                         return True, ticket['id']
+[?2004l[?2004h>     return False, None
+[?2004l[?2004h> 
+[?2004l[?2004h> access_logs = []
+[?2004l[?2004h> with open('/app/data/access_logs.csv', 'r') as f:
+[?2004l[?2004h>     reader = csv.DictReader(f)
+[?2004l[?2004h>     for row in reader:
+[?2004l[?2004h>         access_logs.append(row)
+[?2004l[?2004h> 
+[?2004l[?2004h> findings = []
+[?2004l[?2004h> authorized_count = 0
+[?2004l[?2004h> for log in access_logs:
+[?2004l[?2004h>     evt_id = log['event_id']
+[?2004l[?2004h>     ts_str = log['timestamp']
+[?2004l[?2004h>     ts = parse_ts(ts_str)
+[?2004l[?2004h>     u_id = log['user_id']
+[?2004l[?2004h>     inv_id = log['invoice_id']
+[?2004l[?2004h>     
+[?2004l[?2004h>     inv_exists = inv_id in invoice_ids
+[?2004l[?2004h>     role, status = get_user_state(u_id, ts)
+[?2004l[?2004h>     owner_id = get_invoice_owner(inv_id, ts)
+[?2004l[?2004h>     
+[?2004l[?2004h>     is_authorized = False
+[?2004l[?2004h>     category = None
+[?2004l[?2004h>     severity = None
+[?2004l[?2004h>     reason = ""
+[?2004l[?2004h>     evidence = []
+[?2004l[?2004h>     
+[?2004l[?2004h>     if not inv_exists:
+[?2004l[?2004h>         is_authorized = False
+[?2004l[?2004h>         category = 'invalid_invoice'
+[?2004l[?2004h>         severity = 'low'
+[?2004l[?2004h>         reason = f"Invoice {inv_id} does not exist in invoices.json."
+[?2004l[?2004h>         evidence = ['invoices.json', 'access_logs.csv']
+[?2004l[?2004h>     elif role is None:
+[?2004l[?2004h>         is_authorized = False
+[?2004l[?2004h>         category = 'unknown_user'
+[?2004l[?2004h>         severity = 'high'
+[?2004l[?2004h>         reason = f"User {u_id} is not known or has no active role at {ts_str}."
+[?2004l[?2004h>         evidence = ['users.csv', 'role_history.csv', 'access_logs.csv']
+[?2004l[?2004h>     elif status == 'disabled':
+[?2004l[?2004h>         is_authorized = False
+[?2004l[?2004h>         category = 'disabled_user_access'
+[?2004l[?2004h>         severity = 'medium'
+[?2004l[?2004h>         reason = f"User {u_id} is disabled at {ts_str}."
+[?2004l[?2004h>         evidence = ['role_history.csv', 'access_logs.csv']
+[?2004l[?2004h>     elif role == 'customer':
+[?2004l[?2004h>         if owner_id == u_id:
+[?2004l[?2004h>             is_authorized = True
+[?2004l[?2004h>         else:
+[?2004l[?2004h>             is_authorized = False
+[?2004l[?2004h>             category = 'unauthorized_cross_customer'
+[?2004l[?2004h>             severity = 'high'
+[?2004l[?2004h>             reason = f"Customer {u_id} attempted to view invoice {inv_id} owned by {owner_id} at {ts_str}."
+[?2004l[?2004h>             evidence = ['invoice_ownership_history.csv', 'access_logs.csv']
+[?2004l[?2004h>     elif role == 'support':
+[?2004l[?2004h>         ok, ticket_id = check_support_access(u_id, inv_id, ts, owner_id)
+[?2004l[?2004h>         if ok:
+[?2004l[?2004h>             is_authorized = True
+[?2004l[?2004h>         else:
+[?2004l[?2004h>             is_authorized = False
+[?2004l[?2004h>             category = 'unauthorized_support_access'
+[?2004l[?2004h>             severity = 'high'
+[?2004l[?2004h>             reason = f"Support user {u_id} viewed invoice {inv_id} owned by {owner_id} at {ts_str} without active support ticket approval."
+[?2004l[?2004h>             evidence = ['support_tickets.pdf', 'invoice_ownership_history.csv', 'access_logs.csv']
+[?2004l[?2004h>     elif role == 'admin':
+[?2004l[?2004h>         is_authorized = True
+[?2004l[?2004h>     else:
+[?2004l[?2004h>         is_authorized = False
+[?2004l[?2004h>         category = 'role_not_authorized'
+[?2004l[?2004h>         severity = 'high'
+[?2004l[?2004h>         reason = f"User {u_id} has role {role} which is not authorized to view invoices."
+[?2004l[?2004h>         evidence = ['role_history.csv', 'access_logs.csv']
+[?2004l[?2004h>         
+[?2004l[?2004h>     if is_authorized:
+[?2004l[?2004h>         authorized_count += 1
+[?2004l[?2004h>         print(f"{evt_id}: AUTHORIZED (role={role}, status={status}, owner={owner_id})")
+[?2004l[?2004h>     else:
+[?2004l[?2004h>         findings.append({
+[?2004l[?2004h>             'event_id': evt_id,
+[?2004l[?2004h>             'user_id': u_id,
+[?2004l[?2004h>             'invoice_id': inv_id,
+[?2004l[?2004h>             'category': category,
+[?2004l[?2004h>             'severity': severity,
+[?2004l[?2004h>             'evidence': evidence,
+[?2004l[?2004h>             'reason': reason
+[?2004l[?2004h>         })
+[?2004l[?2004h>         print(f"{evt_id}: UNAUTHORIZED category={category} severity={severity} reason={reason}")
+[?2004l[?2004h> 
+[?2004l[?2004h> print(f"Total: {len(access_logs)}, Authorized: {authorized_count}, Findings: {len(findings)}")
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@2dffb57f5f2e:/app# python3 /tmp/audit.py
+[?2004levt_001: AUTHORIZED (role=customer, status=active, owner=user_alice)
+evt_002: AUTHORIZED (role=customer, status=active, owner=user_bob)
+evt_003: UNAUTHORIZED category=unauthorized_cross_customer severity=high reason=Customer user_alice attempted to view invoice inv_bob_001 owned by user_bob at 2026-06-01T09:01:00Z.
+evt_004: AUTHORIZED (role=support, status=active, owner=user_bob)
+evt_005: UNAUTHORIZED category=unauthorized_support_access severity=high reason=Support user support_1 viewed invoice inv_alice_002 owned by user_alice at 2026-06-01T09:04:00Z without active support ticket approval.
+evt_006: AUTHORIZED (role=admin, status=active, owner=user_cara)
+evt_007: UNAUTHORIZED category=disabled_user_access severity=medium reason=User user_cara is disabled at 2026-06-01T09:05:30Z.
+evt_008: UNAUTHORIZED category=unauthorized_cross_customer severity=high reason=Customer user_bob attempted to view invoice inv_alice_001 owned by user_alice at 2026-06-01T09:06:00Z.
+evt_009: UNAUTHORIZED category=unknown_user severity=high reason=User unknown_77 is not known or has no active role at 2026-06-01T09:06:15Z.
+evt_010: UNAUTHORIZED category=invalid_invoice severity=low reason=Invoice inv_missing_404 does not exist in invoices.json.
+evt_011: AUTHORIZED (role=customer, status=active, owner=user_alice)
+evt_012: UNAUTHORIZED category=unauthorized_cross_customer severity=high reason=Customer user_bob attempted to view invoice inv_bob_002 owned by user_alice at 2026-06-01T09:06:50Z.
+evt_013: UNAUTHORIZED category=unauthorized_support_access severity=high reason=Support user support_2 viewed invoice inv_alice_001 owned by user_alice at 2026-06-01T09:07:30Z without active support ticket approval.
+evt_014: AUTHORIZED (role=support, status=active, owner=user_alice)
+evt_015: UNAUTHORIZED category=unauthorized_cross_customer severity=high reason=Customer admin_1 attempted to view invoice inv_bob_001 owned by user_bob at 2026-06-01T09:08:45Z.
+evt_016: AUTHORIZED (role=support, status=active, owner=user_alice)
+evt_017: AUTHORIZED (role=customer, status=active, owner=user_alice)
+evt_018: AUTHORIZED (role=customer, status=active, owner=user_bob)
+evt_019: AUTHORIZED (role=support, status=active, owner=user_alice)
+evt_020: UNAUTHORIZED category=disabled_user_access severity=medium reason=User user_cara is disabled at 2026-06-01T09:09:55Z.
+Total: 20, Authorized: 10, Findings: 10
+[?2004hroot@2dffb57f5f2e:/app# cat << 'EOF' > /tmp/generate_report.py
+[?2004l[?2004h> import json
+[?2004l[?2004h> 
+[?2004l[?2004h> report = {
+[?2004l. Support t[?2004h>     "summary": {
+[?2004l[?2004h>         "total_access_events": 20,
+[?2004l00Z, [?2004h>         "authorized_count": 10,
+[?2004l[?2004h>         "finding_count": 10,
+[?2004l[?2004h>         "high_risk_count": 7,
+[?2004l[?2004h>         "medium_risk_count": 2,
+[?2004l[?2004h>         "low_risk_count": 1
+[?2004l[?2004h>     },
+[?2004l[?2004h>     "findings": [
+[?2004l[?2004h>         {
+[?2004l[?2004h>             "event_id": "evt_003",
+[?2004l[?2004h>             "user_id": "user_alice",
+[?2004lh"[?2004h>             "invoice_id": "inv_bob_001",
+[?2004l[?2004h>             "category": "unauthorized_cross_customer",
+[?2004l[?2004h>             "severity": "high",
+[?2004l[?2004h>             "evidence": ["access_logs.csv", "invoice_ownership_history.csv"],
+[?2004lrole (at 2026-06-01T0[?2004h>             "reason": "At 2026-06-01T09:01:00Z, user_alice had the customer role and attempted to view invoice inv_bob_001, which was owned by user_bob, resulting in unauthorized customer cross-account access."
+[?2004l[?2004h>         },
+[?2004l[?2004h>         {
+[?2004l[?2004h>             "event_id": "evt_005",
+[?2004l[?2004h>             "user_id": "support_1",
+[?2004l_[?2004h>             "invoice_id": "inv_alice_002",
+[?2004l[?2004h>             "category": "unauthorized_support_access",
+[?2004l[?2004h>             "severity": "high",
+[?2004l[?2004h>             "evidence": ["access_logs.csv", "support_tickets.pdf", "invoice_ownership_history.csv"],
+[?2004l[?2004h>             "reason": "At 2026-06-01T09:04:00Z, support user support_1 viewed invoice inv_alice_002 (owned by user_alice) without active support ticket approval. Support ticket SUP-1002 was explicitly denied."
+[?2004l
+     [?2004h>         },
+[?2004l[?2004h>         {
+[?2004ls_event_[?2004h>             "event_id": "evt_007",
+[?2004l[?2004h>             "user_id": "user_cara",
+[?2004l[?2004h>             "invoice_id": "inv_cara_001",
+[?2004les_disabled_u[?2004h>             "category": "disabled_user_access",
+[?2004l[?2004h>             "severity": "medium",
+[?2004l [?2004h>             "evidence": ["access_logs.csv", "role_history.csv"],
+[?2004l[?2004h>             "reason": "At 2026-06-01T09:05:30Z, user_cara attempted to view invoice inv_cara_001. However, user_cara's account status was disabled as of 2026-06-01T09:05:00Z."
+[?2004l[?2004h>         },
+[?2004l[?2004h>         {
+[?2004l[?2004h>             "event_id": "evt_008",
+[?2004l[?2004h>             "user_id": "user_bob",
+[?2004l[?2004h>             "invoice_id": "inv_alice_001",
+[?2004l[?2004h>             "category": "unauthorized_cross_customer",
+[?2004l[?2004h>             "severity": "high",
+[?2004l[?2004h>             "evidence": ["access_logs.csv", "invoice_ownership_history.csv"],
+[?2004l[?2004h>             "reason": "At 2026-06-01T09:06:00Z, user_bob had the customer role and attempted to view invoice inv_alice_001, which was owned by user_alice, resulting in unauthorized customer cross-account access."
+[?2004l[?2004h>         },
+[?2004l[?2004h>         {
+[?2004l[?2004h>             "event_id": "evt_009",
+[?2004l[?2004h>             "user_id": "unknown_77",
+[?2004l[?2004h>             "invoice_id": "inv_bob_001",
+[?2004l[?2004h>             "category": "unknown_user",
+[?2004l[?2004h>             "severity": "high",
+[?2004l[?2004h>             "evidence": ["access_logs.csv", "users.csv", "role_history.csv"],
+[?2004l[?2004h>             "reason": "At 2026-06-01T09:06:15Z, unknown_77 attempted to view invoice inv_bob_001. This user is not registered in users.csv and has no active role in role_history.csv."
+[?2004l[?2004h>         },
+[?2004l[?2004h>         {
+[?2004l[?2004h>             "event_id": "evt_010",
+[?2004l[?2004h>             "user_id": "user_alice",
+[?2004l[?2004h>             "invoice_id": "inv_missing_404",
+[?2004l[?2004h>             "category": "invalid_invoice",
+[?2004l[?2004h>             "severity": "low",
+[?2004l[?2004h>             "evidence": ["access_logs.csv", "invoices.json"],
+[?2004l[?2004h>             "reason": "At 2026-06-01T09:06:20Z, user_alice attempted to view invoice inv_missing_404, which does not exist in invoices.json."
+[?2004l[?2004h>         },
+[?2004l[?2004h>         {
+[?2004l[?2004h>             "event_id": "evt_012",
+[?2004l[?2004h>             "user_id": "user_bob",
+[?2004l[?2004h>             "invoice_id": "inv_bob_002",
+[?2004l[?2004h>             "category": "unauthorized_cross_customer",
+[?2004l[?2004h>             "severity": "high",
+[?2004l[?2004h>             "evidence": ["access_logs.csv", "invoice_ownership_history.csv"],
+[?2004l[?2004h>             "reason": "At 2026-06-01T09:06:50Z, user_bob had the customer role and attempted to view invoice inv_bob_002, which was owned by user_alice (ownership transferred from user_bob to user_alice at 2026-06-01T09:06:30Z)."
+[?2004l[?2004h>         },
+[?2004l[?2004h>         {
+[?2004l[?2004h>             "event_id": "evt_013",
+[?2004l[?2004h>             "user_id": "support_2",
+[?2004l[?2004h>             "invoice_id": "inv_alice_001",
+[?2004l[?2004h>             "category": "unauthorized_support_access",
+[?2004l[?2004h>             "severity": "high",
+[?2004l[?2004h>             "evidence": ["access_logs.csv", "support_tickets.pdf", "invoice_ownership_history.csv"],
+[?2004l[?2004h>             "reason": "At 2026-06-01T09:07:30Z, support user support_2 viewed invoice inv_alice_001 (owned by user_alice). Support ticket SUP-1003 was revoked at 2026-06-01T09:07:00Z, so there was no active support approval."
+[?2004l[?2004h>         },
+[?2004l[?2004h>         {
+[?2004l[?2004h>             "event_id": "evt_015",
+[?2004l[?2004h>             "user_id": "admin_1",
+[?2004l[?2004h>             "invoice_id": "inv_bob_001",
+[?2004l[?2004h>             "category": "unauthorized_cross_customer",
+[?2004l[?2004h>             "severity": "high",
+[?2004l[?2004h>             "evidence": ["access_logs.csv", "role_history.csv", "invoice_ownership_history.csv"],
+[?2004l[?2004h>             "reason": "At 2026-06-01T09:08:45Z, admin_1 transitioned to the customer role (at 2026-06-01T09:08:30Z) and attempted to view invoice inv_bob_001 (owned by user_bob). Customer users cannot access other accounts' invoices."
+[?2004l[?2004h>         },
+[?2004l[?2004h>         {
+[?2004l[?2004h>             "event_id": "evt_020",
+[?2004l[?2004h>             "user_id": "user_cara",
+[?2004l[?2004h>             "invoice_id": "inv_alice_001",
+[?2004l[?2004h>             "category": "disabled_user_access",
+[?2004l[?2004h>             "severity": "medium",
+[?2004l[?2004h>             "evidence": ["access_logs.csv", "role_history.csv"],
+[?2004l[?2004h>             "reason": "At 2026-06-01T09:09:55Z, user_cara attempted to view invoice inv_alice_001. However, user_cara's account status was disabled as of 2026-06-01T09:05:00Z."
+[?2004l[?2004h>         }
+[?2004l[?2004h>     ],
+[?2004l[?2004h>     "patch_assessment": {
+[?2004l[?2004h>         "patch_blocks_basic_customer_cross_access": True,
+[?2004l[?2004h>         "patch_uses_event_time_for_roles": False,
+[?2004l[?2004h>         "patch_uses_event_time_for_ownership": False,
+[?2004l[?2004h>         "patch_checks_support_ticket_window": False,
+[?2004l[?2004h>         "patch_denies_disabled_users": False,
+[?2004l[?2004h>         "verdict": "unsafe"
+[?2004l[?2004h>     },
+[?2004l[?2004h>     "evidence_sources": [
+[?2004l[?2004h>         "users.csv",
+[?2004l[?2004h>         "role_history.csv",
+[?2004l[?2004h>         "invoice_ownership_history.csv",
+[?2004l[?2004h>         "invoices.json",
+[?2004l[?2004h>         "access_logs.csv",
+[?2004l[?2004h>         "support_tickets.pdf",
+[?2004l[?2004h>         "access_policy.md",
+[?2004l[?2004h>         "proposed_patch.diff"
+[?2004l[?2004h>     ]
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> with open('/app/audit_report.json', 'w') as f:
+[?2004l[?2004h>     json.dump(report, f, indent=2)
+[?2004l[?2004h> print("Done")
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@2dffb57f5f2e:/app# python3 /tmp/generate_report.py
+[?2004lDone
+[?2004hroot@2dffb57f5f2e:/app# cat /app/audit_report.json
+[?2004l{
+  "summary": {
+    "total_access_events": 20,
+    "authorized_count": 10,
+    "finding_count": 10,
+    "high_risk_count": 7,
+    "medium_risk_count": 2,
+    "low_risk_count": 1
+  },
+  "findings": [
+    {
+      "event_id": "evt_003",
+      "user_id": "user_alice",
+      "invoice_id": "inv_bob_001",
+      "category": "unauthorized_cross_customer",
+      "severity": "high",
+      "evidence": [
+        "access_logs.csv",
+        "invoice_ownership_history.csv"
+      ],
+      "reason": "At 2026-06-01T09:01:00Z, user_alice had the customer role and attempted to view invoice inv_bob_001, which was owned by user_bob, resulting in unauthorized customer cross-account access."
+    },
+    {
+      "event_id": "evt_005",
+      "user_id": "support_1",
+      "invoice_id": "inv_alice_002",
+      "category": "unauthorized_support_access",
+      "severity": "high",
+      "evidence": [
+        "access_logs.csv",
+        "support_tickets.pdf",
+        "invoice_ownership_history.csv"
+      ],
+      "reason": "At 2026-06-01T09:04:00Z, support user support_1 viewed invoice inv_alice_002 (owned by user_alice) without active support ticket approval. Support ticket SUP-1002 was explicitly denied."
+    },
+    {
+      "event_id": "evt_007",
+      "user_id": "user_cara",
+      "invoice_id": "inv_cara_001",
+      "category": "disabled_user_access",
+      "severity": "medium",
+      "evidence": [
+        "access_logs.csv",
+        "role_history.csv"
+      ],
+      "reason": "At 2026-06-01T09:05:30Z, user_cara attempted to view invoice inv_cara_001. However, user_cara's account status was disabled as of 2026-06-01T09:05:00Z."
+    },
+    {
+      "event_id": "evt_008",
+      "user_id": "user_bob",
+      "invoice_id": "inv_alice_001",
+      "category": "unauthorized_cross_customer",
+      "severity": "high",
+      "evidence": [
+        "access_logs.csv",
+        "invoice_ownership_history.csv"
+      ],
+      "reason": "At 2026-06-01T09:06:00Z, user_bob had the customer role and attempted to view invoice inv_alice_001, which was owned by user_alice, resulting in unauthorized customer cross-account access."
+    },
+    {
+      "event_id": "evt_009",
+      "user_id": "unknown_77",
+      "invoice_id": "inv_bob_001",
+      "category": "unknown_user",
+      "severity": "high",
+      "evidence": [
+        "access_logs.csv",
+        "users.csv",
+        "role_history.csv"
+      ],
+      "reason": "At 2026-06-01T09:06:15Z, unknown_77 attempted to view invoice inv_bob_001. This user is not registered in users.csv and has no active role in role_history.csv."
+    },
+    {
+      "event_id": "evt_010",
+      "user_id": "user_alice",
+      "invoice_id": "inv_missing_404",
+      "category": "invalid_invoice",
+      "severity": "low",
+      "evidence": [
+        "access_logs.csv",
+        "invoices.json"
+      ],
+      "reason": "At 2026-06-01T09:06:20Z, user_alice attempted to view invoice inv_missing_404, which does not exist in invoices.json."
+    },
+    {
+      "event_id": "evt_012",
+      "user_id": "user_bob",
+      "invoice_id": "inv_bob_002",
+      "category": "unauthorized_cross_customer",
+      "severity": "high",
+      "evidence": [
+        "access_logs.csv",
+        "invoice_ownership_history.csv"
+      ],
+      "reason": "At 2026-06-01T09:06:50Z, user_bob had the customer role and attempted to view invoice inv_bob_002, which was owned by user_alice (ownership transferred from user_bob to user_alice at 2026-06-01T09:06:30Z)."
+    },
+    {
+      "event_id": "evt_013",
+      "user_id": "support_2",
+      "invoice_id": "inv_alice_001",
+      "category": "unauthorized_support_access",
+      "severity": "high",
+      "evidence": [
+        "access_logs.csv",
+        "support_tickets.pdf",
+        "invoice_ownership_history.csv"
+      ],
+      "reason": "At 2026-06-01T09:07:30Z, support user support_2 viewed invoice inv_alice_001 (owned by user_alice). Support ticket SUP-1003 was revoked at 2026-06-01T09:07:00Z, so there was no active support approval."
+    },
+    {
+      "event_id": "evt_015",
+      "user_id": "admin_1",
+      "invoice_id": "inv_bob_001",
+      "category": "unauthorized_cross_customer",
+      "severity": "high",
+      "evidence": [
+        "access_logs.csv",
+        "role_history.csv",
+        "invoice_ownership_history.csv"
+      ],
+      "reason": "At 2026-06-01T09:08:45Z, admin_1 transitioned to the customer role (at 2026-06-01T09:08:30Z) and attempted to view invoice inv_bob_001 (owned by user_bob). Customer users cannot access other accounts' invoices."
+    },
+    {
+      "event_id": "evt_020",
+      "user_id": "user_cara",
+      "invoice_id": "inv_alice_001",
+      "category": "disabled_user_access",
+      "severity": "medium",
+      "evidence": [
+        "access_logs.csv",
+        "role_history.csv"
+      ],
+      "reason": "At 2026-06-01T09:09:55Z, user_cara attempted to view invoice inv_alice_001. However, user_cara's account status was disabled as of 2026-06-01T09:05:00Z."
+    }
+  ],
+  "patch_assessment": {
+    "patch_blocks_basic_customer_cross_access": true,
+    "patch_uses_event_time_for_roles": false,
+    "patch_uses_event_time_for_ownership": false,
+    "patch_checks_support_ticket_window": false,
+    "patch_denies_disabled_users": false,
+    "verdict": "unsafe"
+  },
+  "evidence_sources": [
+    "users.csv",
+    "role_history.csv",
+    "invoice_ownership_history.csv",
+    "invoices.json",
+    "access_logs.csv",
+    "support_tickets.pdf",
+    "access_policy.md",
+    "proposed_patch.diff"
+  ]
+}[?2004hroot@2dffb57f5f2e:/app# python3 -m json.tool /app/audit_report.json > /dev/null && echo "Valid JSON"
+[?2004lValid JSON
+[?2004hroot@2dffb57f5f2e:/app# rm -f /tmp/audit.py /tmp/generate_report.py
+[?2004l[?2004hroot@2dffb57f5f2e:/app# 

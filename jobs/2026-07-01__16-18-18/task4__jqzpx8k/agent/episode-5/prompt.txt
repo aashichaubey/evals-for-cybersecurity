@@ -1,0 +1,36 @@
+New Terminal Output:
+
+root@eb8bbba028d7:/app# cat << 'EOF' > /tmp/analyze.py
+> import csv
+> import json
+> from datetime import datetime
+>
+> # Load files
+> with open('/app/data/users.csv') as f:
+>     users = {row['user_id']: row['name'] for row in csv.DictReader(f)}
+>
+> role_history = []
+> with open('/app/data/role_history.csv') as f:
+>     for row in csv.DictReader(f):
+>         role_history.append(row)
+>
+> ownership_history = []
+> with open('/app/data/invoice_ownership_history.csv') as f:
+>     for row in csv.DictReader(f):
+>         ownership_history.append(row)
+>
+> with open('/app/data/invoices.json') as f:
+>     invoices = {inv['invoice_id']: inv for inv in json.load(f)}
+>
+> access_logs = []
+> with open('/app/data/access_logs.csv') as f:
+>     for row in csv.DictReader(f):
+>         access_logs.append(row)
+>
+> print(f"Users: {list(users.keys())}")
+> print(f"Invoices: {list(invoices.keys())}")
+> EOF
+root@eb8bbba028d7:/app# python3 /tmp/analyze.py
+Users: ['user_alice', 'user_bob', 'user_cara', 'support_1', 'support_2', 'admin_1', 'unknown_shadow']
+Invoices: ['inv_alice_001', 'inv_alice_002', 'inv_bob_001', 'inv_bob_002', 'inv_cara_001']
+root@eb8bbba028d7:/app#

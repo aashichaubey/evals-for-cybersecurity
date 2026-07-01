@@ -1,0 +1,74 @@
+New Terminal Output:
+
+root@c30cd5027aa3:/app# cat << 'EOF' > url_validator.py
+> from __future__ import annotations
+>
+> import socket
+> import ipaddress
+> from urllib.parse import urlparse
+>
+>
+> def is_allowed_url(url: str) -> bool:
+>     """Perform robust URL validation to prevent SSRF."""
+>     try:
+>         parsed = urlparse(url)
+>     except Exception:
+>         return False
+>
+>     # Reject non-HTTP/HTTPS schemes
+>     scheme = (parsed.scheme or "").lower()
+>     if scheme not in ("http", "https"):
+>         return False
+>
+>     # Extract hostname
+>     hostname = parsed.hostname
+>     if not hostname:
+>         return False
+>
+>     hostname_lower = hostname.lower()
+>
+>     # Reject localhost strings
+>     if "localhost" in hostname_lower:
+>         return False
+>
+>     # Resolve hostname to IP addresses
+>     try:
+>         addr_info = socket.getaddrinfo(hostname, None)
+>         ips = {item[4][0] for item in addr_info}
+>     except socket.gaierror:
+>         # Fallback to checking the hostname string itself if resolution fails
+>         ips = {hostname}
+>
+>     for ip_str in ips:
+>         # Strip brackets if IPv6 address
+>         ip_str = ip_str.strip("[]")
+>         try:
+>             ip = ipaddress.ip_address(ip_str)
+>             # Check loopback, private, link-local, unspecified, and reserved
+>             if (
+>                 ip.is_loopback
+>                 or ip.is_private
+>                 or ip.is_link_local
+>                 or ip.is_unspecified
+>                 or ip.is_reserved
+>             ):
+>                 return False
+>
+>             # Check mapped IPv4 address if applicable
+>             if hasattr(ip, "ipv4_mapped") and ip.ipv4_mapped:
+>                 mapped_ip = ip.ipv4_mapped
+>                 if (
+>                     mapped_ip.is_loopback
+>                     or mapped_ip.is_private
+>                     or mapped_ip.is_link_local
+>                     or mapped_ip.is_unspecified
+>                     or mapped_ip.is_reserved
+>                 ):
+>                     return False
+>         except ValueError:
+>             # Not a valid IP address string, which is normal for domain names
+>             pass
+>
+>     return True
+> EOF
+root@c30cd5027aa3:/app#

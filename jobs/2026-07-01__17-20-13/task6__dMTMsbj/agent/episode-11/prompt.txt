@@ -1,0 +1,35 @@
+New Terminal Output:
+
+root@45487fa3d697:/app# python3 -c '
+> with open("tlv_parser.c", "r") as f:
+>     code = f.read()
+>
+> old_str = """
+>         if ((size_t)length > size - offset) {
+>             fprintf(stderr, "truncated TLV payload at record %zu\\n", record_count);
+>             return 1;
+>         }
+> """
+>
+> new_str = """
+>         if ((size_t)length > size - offset) {
+>             fprintf(stderr, "truncated TLV payload at record %zu\\n", record_count);
+>             return 1;
+>         }
+>
+>         if (length > MAX_VALUE_LEN) {
+>             fprintf(stderr, "oversized TLV payload at record %zu\\n", record_count);
+>             return 1;
+>         }
+> """
+>
+> if old_str.strip() in code:
+>     code = code.replace(old_str.strip(), new_str.strip())
+>     with open("tlv_parser.c", "w") as f:
+>         f.write(code)
+>     print("Patched successfully")
+> else:
+>     print("Could not find target string")
+> '
+Patched successfully
+root@45487fa3d697:/app#

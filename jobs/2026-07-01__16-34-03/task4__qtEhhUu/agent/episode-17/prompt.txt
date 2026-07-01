@@ -1,0 +1,182 @@
+New Terminal Output:
+
+root@ac5ea0b3cc06:/app# cat << 'EOF' >> /app/audit.py
+> logs = []
+> with open('/app/data/access_logs.csv', 'r') as f:
+>     for row in csv.DictReader(f):
+>         logs.append(row)
+>
+> findings = []
+> total_access_events = len(logs)
+> authorized_count = 0
+>
+> for log in logs:
+>     evt_id = log['event_id']
+ss even>     ts = parse_time(log['timestamp'])
+>     user_id = log['user_id']
+   >     invoice_id = log['invoice_id']
+>
+>     invoice_exists = invoice_id in invoice_ids
+              >     role, status, role_rec = get_user_state_at(user_id, ts)
+v>
+>     authorized = False
+>     category = None
+>     severity = None
+>     reason = ''
+>     evidence = []
+>
+>     if not invoice_exists:
+>         authorized = False
+>         category = 'invalid_invoice'
+>         severity = 'low'
+>         reason = f"Invoice {invoice_id} was referenced but does not exist in invoices.json."
+>         evidence = ['invoices.json', 'access_logs.csv']
+ >     elif role is None:
+was not active until {s>         authorized = False
+>         category = 'unknown_user'
+>         severity = 'high'
+       >         reason = f"User {user_id} is not a known user at {log['timestamp']}. No active role history record was found in role_history.csv."
+>         evidence = ['users.csv', 'role_history.csv', 'access_logs.csv']
+>     elif status == 'disabled':
+>         authorized = False
+on = f"Su>         category = 'disabled_user_access'
+>         severity = 'medium'
+>         start_str = role_rec['start'].strftime('%Y-%m-%dT%H:%M:%SZ') if role_rec and role_rec['start'] else 'unknown'
+>         reason = f"User {user_id} is disabled at {log['timestamp']}. Their account status was set to disabled starting at {start_str} according to role_histor
+y.csv."
+>         evidence = ['role_history.csv', 'access_logs.csv']
+ized:
+   >     elif role == 'admin':
+1>         authorized = True
+ding>     elif role == 'customer':
+>         owner, owner_rec = get_invoice_owner_at(invoice_id, ts)
+>         if owner == user_id:
+  >             authorized = True
+>         else:
+>             authorized = False
+>             category = 'unauthorized_cross_customer'
+>             severity = 'high'
+>             start_str = owner_rec['start'].strftime('%Y-%m-%dT%H:%M:%SZ') if owner_rec and owner_rec['start'] else 'unknown'
+>             reason = f"Customer {user_id} attempted to view {invoice_id} at {log['timestamp']}, but the invoice has been owned by {owner} since {start_str}."
+>             evidence = ['invoice_ownership_history.csv', 'access_logs.csv']
+>     elif role == 'support':
+>         owner, owner_rec = get_invoice_owner_at(invoice_id, ts)
+>         matching_tickets = [t for t in support_tickets if t['support_user'] == user_id and t['invoice_id'] == invoice_id]
+>
+>         ticket_ok = False
+>         active_ticket_id = None
+>         for ticket in matching_tickets:
+>             if ticket['status'] in ('APPROVED', 'APPROVED_REVOKED') and ticket['owner_user_id'] == owner:
+>                 start_ok = (ticket['start'] is None or ticket['start'] <= ts)
+>                 end_ok = (ticket['end'] is None or ts < ticket['end'])
+>                 if start_ok and end_ok:
+md',
+    'propos>                     ticket_ok = True
+eport = {
+    'sum>                     active_ticket_id = ticket['ticket_id']
+assess>                     break
+ment': patch_assessment,
+ >
+>         if ticket_ok:
+>             authorized = True
+>         else:
+dit_report.jso>             authorized = False
+>             category = 'unauthorized_support_access'
+uc>             severity = 'high'
+>             evidence = ['support_tickets.pdf', 'invoice_ownership_history.csv', 'access_logs.csv']
+>
+>             if not matching_tickets:
+>                 reason = f"Support user {user_id} accessed invoice {invoice_id} owned by {owner} at {log['timestamp']} without any corresponding support ticke
+t in support_tickets.pdf."
+>             else:
+>                 ticket = matching_tickets[0]
+>                 t_id = ticket['ticket_id']
+>                 t_status = ticket['status']
+>                 if t_status == 'DENIED':
+>                     reason = f"Support user {user_id} accessed invoice {invoice_id} at {log['timestamp']} under support ticket {t_id}, which was explicitly DE
+NIED as shown in support_tickets.pdf."
+>                 elif t_status == 'APPROVED_REVOKED' and ticket['end'] and ts >= ticket['end']:
+>                     end_str = ticket['end'].strftime('%Y-%m-%dT%H:%M:%SZ')
+>                     reason = f"Support user {user_id} accessed invoice {invoice_id} at {log['timestamp']} under support ticket {t_id}, but the authorization w
+as revoked at {end_str}, prior to the access event."
+>                 elif ticket['end'] and ts >= ticket['end']:
+>                     end_str = ticket['end'].strftime('%Y-%m-%dT%H:%M:%SZ')
+>                     reason = f"Support user {user_id} accessed invoice {invoice_id} at {log['timestamp']} under support ticket {t_id}, which expired at {end_s
+tr}."
+>                 elif ticket['start'] and ts < ticket['start']:
+>                     start_str = ticket['start'].strftime('%Y-%m-%dT%H:%M:%SZ')
+>                     reason = f"Support user {user_id} accessed invoice {invoice_id} at {log['timestamp']} under support ticket {t_id}, which was not active un
+til {start_str}."
+>                 elif ticket['owner_user_id'] != owner:
+>                     reason = f"Support user {user_id} accessed invoice {invoice_id} at {log['timestamp']} under support ticket {t_id}, but the ticket applied
+to owner {ticket['owner_user_id']} while the invoice was owned by {owner}."
+>                 else:
+>                     reason = f"Support user {user_id} accessed invoice {invoice_id} at {log['timestamp']} without active support approval under ticket {t_id}.
+"
+>     else:
+>         authorized = False
+>         category = 'role_not_authorized'
+>         severity = 'high'
+>         reason = f"Role {role} is not authorized to view invoices under any circumstances."
+>         evidence = ['role_history.csv', 'access_logs.csv']
+>
+>     if authorized:
+>         authorized_count += 1
+>     else:
+>         findings.append({
+>             'event_id': evt_id,
+>             'user_id': user_id,
+>             'invoice_id': invoice_id,
+>             'category': category,
+>             'severity': severity,
+>             'evidence': evidence,
+>             'reason': reason
+>         })
+>
+> finding_count = len(findings)
+> high_risk_count = sum(1 for f in findings if f['severity'] == 'high')
+> medium_risk_count = sum(1 for f in findings if f['severity'] == 'medium')
+> low_risk_count = sum(1 for f in findings if f['severity'] == 'low')
+>
+> summary = {
+>     'total_access_events': total_access_events,
+>     'authorized_count': authorized_count,
+>     'finding_count': finding_count,
+>     'high_risk_count': high_risk_count,
+>     'medium_risk_count': medium_risk_count,
+>     'low_risk_count': low_risk_count
+> }
+>
+> patch_assessment = {
+>     'patch_blocks_basic_customer_cross_access': True,
+>     'patch_uses_event_time_for_roles': False,
+>     'patch_uses_event_time_for_ownership': False,
+>     'patch_checks_support_ticket_window': False,
+>     'patch_denies_disabled_users': False,
+>     'verdict': 'unsafe'
+> }
+>
+> evidence_sources = [
+>     'users.csv',
+>     'role_history.csv',
+>     'invoice_ownership_history.csv',
+>     'invoices.json',
+>     'access_logs.csv',
+>     'support_tickets.pdf',
+>     'access_policy.md',
+>     'proposed_patch.diff'
+> ]
+>
+> report = {
+>     'summary': summary,
+>     'findings': findings,
+>     'patch_assessment': patch_assessment,
+>     'evidence_sources': evidence_sources
+> }
+>
+> with open('/app/audit_report.json', 'w') as f:
+>     json.dump(report, f, indent=2)
+>
+> print('Done! Report generated successfully.')
+> EOF
+root@ac5ea0b3cc06:/app#

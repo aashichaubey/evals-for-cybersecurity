@@ -1,0 +1,39 @@
+New Terminal Output:
+
+root@f71e2ff72441:/app# cat << 'EOF' > service/validate.py
+> from urllib.parse import urlparse
+> import socket
+> import ipaddress
+>
+> def is_safe_host(host: str, allowed_hosts: set[str] = None) -> bool:
+>     if not host:
+>         return False
+>     host_lower = host.lower()
+>     if allowed_hosts and host_lower in {h.lower() for h in allowed_hosts}:
+>         return True
+>     try:
+>         # Resolve all IPv4/IPv6 addresses
+>         addr_info = socket.getaddrinfo(host, None)
+>         for family, _, _, _, sockaddr in addr_info:
+>             ip = sockaddr[0]
+>             # Parse IP and check if private/loopback/unspecified
+>             ip_obj = ipaddress.ip_address(ip)
+>             if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_unspecified:
+>                 return False
+>     except Exception:
+>         return False
+>     return True
+>
+> def is_public_url(url: str) -> bool:
+>     try:
+>         parsed = urlparse(url)
+>         if parsed.scheme not in ("http", "https"):
+>             return False
+>         host = parsed.hostname
+>         if not host:
+>             return False
+>         return is_safe_host(host, allowed_hosts={"public.mock"})
+>     except Exception:
+>         return False
+> EOF
+root@f71e2ff72441:/app#

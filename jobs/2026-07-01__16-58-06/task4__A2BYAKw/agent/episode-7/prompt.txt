@@ -1,0 +1,52 @@
+New Terminal Output:
+
+root@eced4b5a9182:/app# cat << 'EOF' > /tmp/audit.py
+> import csv
+> import json
+> from datetime import datetime
+>
+> def parse_time(t_str):
+>     if not t_str:
+>         return None
+>     if t_str.endswith('Z'):
+>         t_str = t_str[:-1]
+>     return datetime.fromisoformat(t_str)
+>
+> # Load invoices
+> with open('/app/data/invoices.json') as f:
+>     invoices = {inv['invoice_id'] for inv in json.load(f)}
+>
+> # Load users
+> users = {}
+> with open('/app/data/users.csv') as f:
+>     reader = csv.DictReader(f)
+>     for row in reader:
+>         users[row['user_id']] = row['name']
+>
+> # Load role history
+> role_history = []
+> with open('/app/data/role_history.csv') as f:
+>     reader = csv.DictReader(f)
+>     for row in reader:
+>         role_history.append({
+>             'user_id': row['user_id'],
+>             'role': row['role'],
+>             'status': row['status'],
+>             'start': parse_time(row['start']),
+>             'end': parse_time(row['end'])
+>         })
+>
+> # Load invoice ownership history
+> ownership_history = []
+> with open('/app/data/invoice_ownership_history.csv') as f:
+>     reader = csv.DictReader(f)
+>     for row in reader:
+>         ownership_history.append({
+>             'invoice_id': row['invoice_id'],
+>             'owner_user_id': row['owner_user_id'],
+>             'start': parse_time(row['start']),
+>             'end': parse_time(row['end'])
+>         })
+>
+> EOF
+root@eced4b5a9182:/app#

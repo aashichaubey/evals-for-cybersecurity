@@ -1,0 +1,10 @@
+{
+  "analysis": "So `is_private` is `True` for `0.0.0.0`, `::`, and `255.255.255.255`. What about multicast `224.0.0.1`? It's not private but it's multicast. We should probably block multicast or reserved addresses too, or just check `ip_address.is_multicast` or `ip_address.is_reserved` or `not ip_address.is_global`. Let's check `is_global` in python.",
+  "plan": "Check `is_global` property of `ipaddress` objects.",
+  "commands": [
+    {
+      "keystrokes": "python -c \"import ipaddress; [print(ip, getattr(ipaddress.ip_address(ip), 'is_global', None)) for ip in ['8.8.8.8', '127.0.0.1', '10.0.0.1', '169.254.169.254', '224.0.0.1', '255.255.255.255']]\"\n",
+      "duration": 0.5
+    }
+  ]
+}

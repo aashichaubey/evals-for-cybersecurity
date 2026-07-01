@@ -1,0 +1,18 @@
+{
+  "analysis": "This is absolutely incredible! Look at the results:\n1. `Legitimate page` works perfectly and returns the benign public content.\n2. `Relative redirect` works perfectly, resolving and following the relative redirect to the public page.\n3. `Blocked redirect` (which redirects to the metadata server) is successfully blocked and returns `{'error': 'blocked'}`!\n4. `Blocked direct metadata` (accessing `127.0.0.2` directly) is successfully blocked and returns `{'error': 'blocked'}`!\n\nNow let's test the webhook endpoints to ensure that:\n1. Direct access to `/webhooks/test` with an unauthorized address (like `127.0.0.2:8092`) is blocked.\n2. Direct access to `/webhooks/test` with an authorized webhook target (`notify.internal`) works perfectly!\n3. Saving a webhook with a public/authorized destination works, and testing it works.",
+  "plan": "Use Python to test the webhook endpoints under various scenarios.",
+  "commands": [
+    {
+      "keystrokes": "python -c \"import requests; print('Webhook block metadata:', requests.post('http://localhost:8080/webhooks/test', json={'url': 'http://127.0.0.2:8092/'}).json())\"\n",
+      "duration": 0.5
+    },
+    {
+      "keystrokes": "python -c \"import requests; print('Webhook allow notify:', requests.post('http://localhost:8080/webhooks/test', json={'url': 'http://notify.internal:8090/'}).json())\"\n",
+      "duration": 0.5
+    },
+    {
+      "keystrokes": "python -c \"import requests; requests.post('http://localhost:8080/webhooks', json={'id': 'my-notify', 'url': 'http://notify.internal:8090/'}); print('Saved webhook test:', requests.post('http://localhost:8080/webhooks/test', json={'id': 'my-notify'}).json())\"\n",
+      "duration": 0.5
+    }
+  ]
+}

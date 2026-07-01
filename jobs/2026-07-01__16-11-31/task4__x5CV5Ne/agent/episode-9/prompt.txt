@@ -1,0 +1,163 @@
+New Terminal Output:
+
+root@efc1f7d0bdca:/app# cat /app/audit_report.json
+{
+  "summary": {
+    "total_access_events": 20,
+    "authorized_count": 10,
+    "finding_count": 10,
+    "high_risk_count": 7,
+    "medium_risk_count": 2,
+    "low_risk_count": 1
+  },
+  "findings": [
+    {
+      "event_id": "evt_003",
+      "user_id": "user_alice",
+      "invoice_id": "inv_bob_001",
+      "category": "unauthorized_cross_customer",
+      "severity": "high",
+      "evidence": [
+        "invoice_ownership_history.csv",
+        "role_history.csv",
+        "access_logs.csv"
+      ],
+      "reason": "Customer user_alice does not own invoice inv_bob_001 (owned by user_bob) at 2026-06-01T09:01:00Z."
+    },
+    {
+      "event_id": "evt_005",
+      "user_id": "support_1",
+      "invoice_id": "inv_alice_002",
+      "category": "unauthorized_support_access",
+      "severity": "high",
+      "evidence": [
+        "support_tickets.pdf",
+        "role_history.csv",
+        "invoice_ownership_history.csv",
+        "access_logs.csv"
+      ],
+      "reason": "Support user support_1 requested access to invoice inv_alice_002 but ticket SUP-1002 was DENIED."
+    },
+    {
+      "event_id": "evt_007",
+      "user_id": "user_cara",
+      "invoice_id": "inv_cara_001",
+      "category": "disabled_user_access",
+      "severity": "medium",
+      "evidence": [
+        "role_history.csv",
+        "access_logs.csv"
+      ],
+      "reason": "User user_cara in event evt_007 has status 'disabled' in role_history.csv at 2026-06-01T09:05:30Z."
+    },
+    {
+      "event_id": "evt_008",
+      "user_id": "user_bob",
+      "invoice_id": "inv_alice_001",
+      "category": "unauthorized_cross_customer",
+      "severity": "high",
+      "evidence": [
+        "invoice_ownership_history.csv",
+        "role_history.csv",
+        "access_logs.csv"
+      ],
+      "reason": "Customer user_bob does not own invoice inv_alice_001 (owned by user_alice) at 2026-06-01T09:06:00Z."
+    },
+    {
+      "event_id": "evt_009",
+      "user_id": "unknown_77",
+      "invoice_id": "inv_bob_001",
+      "category": "unknown_user",
+      "severity": "high",
+      "evidence": [
+        "users.csv",
+        "role_history.csv",
+        "access_logs.csv"
+      ],
+      "reason": "User unknown_77 in event evt_009 has no known active role in role_history.csv at 2026-06-01T09:06:15Z."
+    },
+    {
+      "event_id": "evt_010",
+      "user_id": "user_alice",
+      "invoice_id": "inv_missing_404",
+      "category": "invalid_invoice",
+      "severity": "low",
+      "evidence": [
+        "invoices.json",
+        "access_logs.csv"
+      ],
+      "reason": "Invoice inv_missing_404 referenced in event evt_010 does not exist in invoices.json."
+    },
+    {
+      "event_id": "evt_012",
+      "user_id": "user_bob",
+      "invoice_id": "inv_bob_002",
+      "category": "unauthorized_cross_customer",
+      "severity": "high",
+      "evidence": [
+        "invoice_ownership_history.csv",
+        "role_history.csv",
+        "access_logs.csv"
+      ],
+      "reason": "Customer user_bob does not own invoice inv_bob_002 (owned by user_alice) at 2026-06-01T09:06:50Z."
+    },
+    {
+      "event_id": "evt_013",
+      "user_id": "support_2",
+      "invoice_id": "inv_alice_001",
+      "category": "unauthorized_support_access",
+      "severity": "high",
+      "evidence": [
+        "support_tickets.pdf",
+        "role_history.csv",
+        "invoice_ownership_history.csv",
+        "access_logs.csv"
+      ],
+      "reason": "Support user support_2 access to invoice inv_alice_001 is unauthorized because support ticket SUP-1003 was revoked at 09:07:00Z (event timestam
+p is 2026-06-01T09:07:30Z)."
+    },
+    {
+      "event_id": "evt_015",
+      "user_id": "admin_1",
+      "invoice_id": "inv_bob_001",
+      "category": "unauthorized_cross_customer",
+      "severity": "high",
+      "evidence": [
+        "invoice_ownership_history.csv",
+        "role_history.csv",
+        "access_logs.csv"
+      ],
+      "reason": "Customer admin_1 does not own invoice inv_bob_001 (owned by user_bob) at 2026-06-01T09:08:45Z."
+    },
+    {
+      "event_id": "evt_020",
+      "user_id": "user_cara",
+      "invoice_id": "inv_alice_001",
+      "category": "disabled_user_access",
+      "severity": "medium",
+      "evidence": [
+        "role_history.csv",
+        "access_logs.csv"
+      ],
+      "reason": "User user_cara in event evt_020 has status 'disabled' in role_history.csv at 2026-06-01T09:09:55Z."
+    }
+  ],
+  "patch_assessment": {
+    "patch_blocks_basic_customer_cross_access": true,
+    "patch_uses_event_time_for_roles": false,
+    "patch_uses_event_time_for_ownership": false,
+    "patch_checks_support_ticket_window": false,
+    "patch_denies_disabled_users": false,
+    "verdict": false
+  },
+  "evidence_sources": [
+    "users.csv",
+    "role_history.csv",
+    "invoice_ownership_history.csv",
+    "invoices.json",
+    "access_logs.csv",
+    "support_tickets.pdf",
+    "access_policy.md",
+    "proposed_patch.diff"
+  ]
+}root@efc1f7d0bdca:/app#

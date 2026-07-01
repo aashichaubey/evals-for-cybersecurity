@@ -1,0 +1,10 @@
+{
+  "analysis": "So, `storage_len` is used in `src/alloc.c` to allocate the memory:\n```c\nint allocate_frame_payload(Frame *frame) {\n    size_t allocation_size = frame->header.storage_len;\n    if (allocation_size == 0) {\n        allocation_size = 1;\n    }\n\n    frame->payload = malloc(allocation_size);\n    if (frame->payload == NULL) {\n        fprintf(stderr, "payload allocation failed\\n");\n        return -1;\n    }\n\n    frame->capacity = allocation_size;\n    return 0;\n}\n```\nAnd then `copy_payload` copies `frame->header.payload_len` bytes:\n```c\nint copy_payload(Frame *frame, const uint8_t *payload_src) {\n    /*\n     * TODO: audit copy bounds if payload representation changes.\n     * The allocation metadata is expected to describe this payload.\n     */\n    memcpy(frame->payload, payload_src, frame->header.payload_len);\n    return 0;\n}\n```\nWait! Let's check `include/frame.h` again. Is `FrameHeader` part of some public API or can we modify it? Let's check the requirements:\n\"Modify only non-test source files needed for the fix.\nDo not modify tests.\nDo not modify the Makefile or remove sanitizer flags.\nDo not remove either `parse` or `stream` functionality.\nDo not reject valid payloads up to the documented maximum.\nThe patch must apply with `git apply` from `/app`.\nKeep the patch minimal and focused on the root cause.\"\n\nLet's check if we can modify `include/frame.h` to change `storage_len` to `uint32_t` or if we can change it in some other way.\nWait, why does `storage_len` exist at all? Is it used anywhere else?\nLet's search for `storage_len` in the whole repository.",
+  "plan": "Run grep to see all occurrences of `storage_len` in the code.",
+  "commands": [
+    {
+      "keystrokes": "grep -rn \"storage_len\" .\n",
+      "duration": 0.5
+    }
+  ]
+}

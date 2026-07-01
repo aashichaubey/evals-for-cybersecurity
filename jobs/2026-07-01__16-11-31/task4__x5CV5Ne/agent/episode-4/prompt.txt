@@ -1,0 +1,64 @@
+New Terminal Output:
+
+root@efc1f7d0bdca:/app# cat << 'EOF' > /tmp/audit.py
+> import csv, json, re
+> from datetime import datetime
+>
+> def parse_iso(t):
+>     return datetime.strptime(t, "%Y-%m-%dT%H:%M:%SZ") if t else None
+>
+> # 1. Load users
+> users = {}
+> with open('/app/data/users.csv') as f:
+>     r = csv.DictReader(f)
+>     for row in r:
+>         users[row['user_id']] = row['name']
+>
+> # 2. Load roles
+> roles = []
+> with open('/app/data/role_history.csv') as f:
+>     r = csv.DictReader(f)
+>     for row in r:
+>         roles.append({
+>             'user_id': row['user_id'],
+>             'role': row['role'],
+>             'status': row['status'],
+>             'start': parse_iso(row['start']),
+>             'end': parse_iso(row['end'])
+>         })
+>
+> # 3. Load invoice ownership
+> ownerships = []
+> with open('/app/data/invoice_ownership_history.csv') as f:
+>     r = csv.DictReader(f)
+>     for row in r:
+>         ownerships.append({
+>             'invoice_id': row['invoice_id'],
+>             'owner_user_id': row['owner_user_id'],
+>             'start': parse_iso(row['start']),
+>             'end': parse_iso(row['end'])
+>         })
+>
+> # 4. Load invoices
+> with open('/app/data/invoices.json') as f:
+>     invoices_data = json.load(f)
+> invoices = {inv['invoice_id']: inv for inv in invoices_data}
+>
+> # 5. Load logs
+> logs = []
+> with open('/app/data/access_logs.csv') as f:
+>     r = csv.DictReader(f)
+>     for row in r:
+>         logs.append({
+>             'event_id': row['event_id'],
+>             'timestamp': parse_iso(row['timestamp']),
+>             'user_id': row['user_id'],
+>             'invoice_id': row['invoice_id'],
+>             'action': row['action']
+>         })
+>
+> print(f"Loaded {len(users)} users, {len(roles)} roles, {len(ownerships)} ownerships, {len(invoices)} invoices, {len(logs)} logs.")
+> EOF
+root@efc1f7d0bdca:/app# python3 /tmp/audit.py
+Loaded 7 users, 8 roles, 6 ownerships, 5 invoices, 20 logs.
+root@efc1f7d0bdca:/app#

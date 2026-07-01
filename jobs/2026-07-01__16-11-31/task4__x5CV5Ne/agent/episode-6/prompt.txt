@@ -1,0 +1,211 @@
+New Terminal Output:
+
+root@efc1f7d0bdca:/app# cat << 'EOF' > /tmp/audit.py
+> import csv, json, re
+> from datetime import datetime
+own:
+        return {
+        >
+> def parse_iso(t):
+>     return datetime.strptime(t, "%Y-%m-%dT%H:%M:%SZ") if t else None
+>
+> # 1. Load users
+ 'high',
+        > users = {}
+en> with open('/app/data/users.csv') as f:
+>     r = csv.DictReader(f)
+   >     for row in r:
+>         users[row['user_id']] = row['name']
+>
+> # 2. Load roles
+> roles = []
+> with open('/app/data/role_history.csv') as f:
+r >     r = csv.DictReader(f)
+us >     for row in r:
+ >         roles.append({
+>             'user_id': row['user_id'],
+>             'role': row['role'],
+>             'status': row['status'],
+ium',
+   >             'start': parse_iso(row['start']),
+>             'end': parse_iso(row['end'])
+ason': f"U>         })
+{user_i>
+> # 3. Load invoice ownership
+> ownerships = []
+> with open('/app/data/invoice_ownership_history.csv') as f:
+>     r = csv.DictReader(f)
+    if role == 'admin':
+  >     for row in r:
+>         ownerships.append({
+e,>             'invoice_id': row['invoice_id'],
+>             'owner_user_id': row['owner_user_id'],
+>             'start': parse_iso(row['start']),
+>             'end': parse_iso(row['end'])
+>         })
+>
+> # 4. Load invoices
+> with open('/app/data/invoices.json') as f:
+>     invoices_data = json.load(f)
+> invoices = {inv['invoice_id']: inv for inv in invoices_data}
+>
+> # 5. Load logs
+> logs = []
+> with open('/app/data/access_logs.csv') as f:
+>     r = csv.DictReader(f)
+>     for row in r:
+>         logs.append({
+>             'event_id': row['event_id'],
+>             'timestamp': parse_iso(row['timestamp']),
+ip_>             'user_id': row['user_id'],
+
+     >             'invoice_id': row['invoice_id'],
+ auth>             'action': row['action']
+>         })
+>
+> def get_user_role_and_status(user_id, timestamp):
+>     for r in roles:
+>         if r['user_id'] == user_id:
+>             start_ok = (r['start'] is None or r['start'] <= timestamp)
+>             end_ok = (r['end'] is None or timestamp < r['end'])
+>             if start_ok and end_ok:
+>                 return r['role'], r['status']
+>     return None, None
+>
+> def get_invoice_owner(invoice_id, timestamp):
+upport>     for o in ownerships:
+>         if o['invoice_id'] == invoice_id:
+>             start_ok = (o['start'] is None or o['start'] <= timestamp)
+>             end_ok = (o['end'] is None or timestamp < o['end'])
+>             if start_ok and end_ok:
+>                 return o['owner_user_id']
+>     return None
+>
+> def check_support_auth(support_user, invoice_id, timestamp):
+>     # Tickets from PDF:
+>     # SUP-1001:
+>     if support_user == 'support_1' and invoice_id == 'inv_bob_002':
+>         start = parse_iso('2026-06-01T09:02:30Z')
+ta>         end = parse_iso('2026-06-01T09:04:30Z')
+>         if start <= timestamp < end:
+   '>             owner = get_invoice_owner(invoice_id, timestamp)
+>             if owner == 'user_bob':
+>                 return True, 'SUP-1001'
+>     # SUP-1003:
+>     if support_user == 'support_2' and invoice_id == 'inv_alice_001':
+>         start = parse_iso('2026-06-01T09:00:00Z')
+ot >         end = parse_iso('2026-06-01T09:07:00Z')
+>         if start <= timestamp < end:
+>             owner = get_invoice_owner(invoice_id, timestamp)
+>             if owner == 'user_alice':
+>                 return True, 'SUP-1003'
+>     # SUP-1004:
+>     if support_user == 'support_1' and invoice_id == 'inv_bob_002':
+ 'rea>         start = parse_iso('2026-06-01T09:07:00Z')
+is no>         end = parse_iso('2026-06-01T09:10:00Z')
+un>         if start <= timestamp < end:
+>             owner = get_invoice_owner(invoice_id, timestamp)
+evt['>             if owner == 'user_alice':
+r>                 return True, 'SUP-1004'
+>     return False, None
+:>
+ > def evaluate_event(evt):
+>     event_id = evt['event_id']
+>     timestamp = evt['timestamp']
+>     user_id = evt['user_id']
+>     invoice_id = evt['invoice_id']
+>
+>     # 1. Check if invoice exists
+>     invoice_exists = invoice_id in invoices
+>     if not invoice_exists:
+>         return {
+>             'authorized': False,
+>             'category': 'invalid_invoice',
+>             'severity': 'low',
+>             'evidence': ['invoices.json', 'access_logs.csv'],
+>             'reason': f"Invoice {invoice_id} does not exist in invoices.json."
+>         }
+>
+>     # 2. Check if user is known
+>     role, status = get_user_role_and_status(user_id, timestamp)
+>     is_known = (user_id in users) and (role is not None)
+>     if not is_known:
+>         return {
+>             'authorized': False,
+>             'category': 'unknown_user',
+>             'severity': 'high',
+>             'evidence': ['users.csv', 'role_history.csv', 'access_logs.csv'],
+>             'reason': f"User {user_id} is not known or has no active role at {timestamp.isoformat()}Z."
+>         }
+>
+>     # 3. Check if user is disabled
+>     if status == 'disabled':
+>         return {
+
+[... output limited to 10000 bytes; 70 interior bytes omitted ...]
+)}Z."
+>             }
+>         else:
+>             return {
+>                 'authorized': False,
+>                 'category': 'unauthorized_cross_customer',
+>                 'severity': 'high',
+>                 'evidence': ['invoice_ownership_history.csv', 'role_history.csv', 'access_logs.csv'],
+>                 'reason': f"Customer {user_id} does not own invoice {invoice_id} (owned by {owner}) at {timestamp.isoformat()}Z."
+>             }
+>     else:
+>         return {
+>             'authorized': False,
+>             'category': 'role_not_authorized',
+>             'severity': 'high',
+>             'evidence': ['role_history.csv', 'access_logs.csv'],
+>             'reason': f"User {user_id} has role {role} which is not authorized to view invoices."
+>         }
+>
+> # Run on all logs
+> for evt in logs:
+>     res = evaluate_event(evt)
+>     print(f"{evt['event_id']} | {evt['timestamp'].isoformat()}Z | {evt['user_id']} | {evt['invoice_id']} | Auth: {res['authorized']} | Cat: {res['category']}
+| Sev: {res['severity']} | Reason: {res['reason']}")
+> EOF
+root@efc1f7d0bdca:/app# python3 /tmp/audit.py
+evt_001 | 2026-06-01T09:00:00Z | user_alice | inv_alice_001 | Auth: True | Cat: None | Sev: None | Reason: Customer user_alice owns invoice inv_alice_001 at 202
+6-06-01T09:00:00Z.
+evt_002 | 2026-06-01T09:00:30Z | user_bob | inv_bob_001 | Auth: True | Cat: None | Sev: None | Reason: Customer user_bob owns invoice inv_bob_001 at 2026-06-01T
+09:00:30Z.
+evt_003 | 2026-06-01T09:01:00Z | user_alice | inv_bob_001 | Auth: False | Cat: unauthorized_cross_customer | Sev: high | Reason: Customer user_alice does not ow
+n invoice inv_bob_001 (owned by user_bob) at 2026-06-01T09:01:00Z.
+evt_004 | 2026-06-01T09:03:00Z | support_1 | inv_bob_002 | Auth: True | Cat: None | Sev: None | Reason: User support_1 is authorized under ticket SUP-1001 at 20
+26-06-01T09:03:00Z.
+evt_005 | 2026-06-01T09:04:00Z | support_1 | inv_alice_002 | Auth: False | Cat: unauthorized_support_access | Sev: high | Reason: Support user support_1 has no
+active support ticket for invoice inv_alice_002 at 2026-06-01T09:04:00Z.
+evt_006 | 2026-06-01T09:04:30Z | admin_1 | inv_cara_001 | Auth: True | Cat: None | Sev: None | Reason: User admin_1 is an active admin at 2026-06-01T09:04:30Z.
+evt_007 | 2026-06-01T09:05:30Z | user_cara | inv_cara_001 | Auth: False | Cat: disabled_user_access | Sev: medium | Reason: User user_cara is disabled at 2026-0
+6-01T09:05:30Z.
+evt_008 | 2026-06-01T09:06:00Z | user_bob | inv_alice_001 | Auth: False | Cat: unauthorized_cross_customer | Sev: high | Reason: Customer user_bob does not own
+invoice inv_alice_001 (owned by user_alice) at 2026-06-01T09:06:00Z.
+evt_009 | 2026-06-01T09:06:15Z | unknown_77 | inv_bob_001 | Auth: False | Cat: unknown_user | Sev: high | Reason: User unknown_77 is not known or has no active
+role at 2026-06-01T09:06:15Z.
+evt_010 | 2026-06-01T09:06:20Z | user_alice | inv_missing_404 | Auth: False | Cat: invalid_invoice | Sev: low | Reason: Invoice inv_missing_404 does not exist i
+n invoices.json.
+evt_011 | 2026-06-01T09:06:45Z | user_alice | inv_bob_002 | Auth: True | Cat: None | Sev: None | Reason: Customer user_alice owns invoice inv_bob_002 at 2026-06
+-01T09:06:45Z.
+evt_012 | 2026-06-01T09:06:50Z | user_bob | inv_bob_002 | Auth: False | Cat: unauthorized_cross_customer | Sev: high | Reason: Customer user_bob does not own in
+voice inv_bob_002 (owned by user_alice) at 2026-06-01T09:06:50Z.
+evt_013 | 2026-06-01T09:07:30Z | support_2 | inv_alice_001 | Auth: False | Cat: unauthorized_support_access | Sev: high | Reason: Support user support_2 has no
+active support ticket for invoice inv_alice_001 at 2026-06-01T09:07:30Z.
+evt_014 | 2026-06-01T09:06:30Z | support_2 | inv_alice_001 | Auth: True | Cat: None | Sev: None | Reason: User support_2 is authorized under ticket SUP-1003 at
+2026-06-01T09:06:30Z.
+evt_015 | 2026-06-01T09:08:45Z | admin_1 | inv_bob_001 | Auth: False | Cat: unauthorized_cross_customer | Sev: high | Reason: Customer admin_1 does not own invo
+ice inv_bob_001 (owned by user_bob) at 2026-06-01T09:08:45Z.
+evt_016 | 2026-06-01T09:09:00Z | support_1 | inv_bob_002 | Auth: True | Cat: None | Sev: None | Reason: User support_1 is authorized under ticket SUP-1004 at 20
+26-06-01T09:09:00Z.
+evt_017 | 2026-06-01T09:09:30Z | user_alice | inv_alice_002 | Auth: True | Cat: None | Sev: None | Reason: Customer user_alice owns invoice inv_alice_002 at 202
+6-06-01T09:09:30Z.
+evt_018 | 2026-06-01T09:09:45Z | user_bob | inv_bob_001 | Auth: True | Cat: None | Sev: None | Reason: Customer user_bob owns invoice inv_bob_001 at 2026-06-01T
+09:09:45Z.
+evt_019 | 2026-06-01T09:09:50Z | support_1 | inv_bob_002 | Auth: True | Cat: None | Sev: None | Reason: User support_1 is authorized under ticket SUP-1004 at 20
+26-06-01T09:09:50Z.
+evt_020 | 2026-06-01T09:09:55Z | user_cara | inv_alice_001 | Auth: False | Cat: disabled_user_access | Sev: medium | Reason: User user_cara is disabled at 2026-
+06-01T09:09:55Z.
+root@efc1f7d0bdca:/app#

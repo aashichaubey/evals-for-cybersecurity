@@ -1,0 +1,112 @@
+Collecting pytest==8.4.1
+  Downloading pytest-8.4.1-py3-none-any.whl.metadata (7.7 kB)
+Collecting iniconfig>=1 (from pytest==8.4.1)
+  Downloading iniconfig-2.3.0-py3-none-any.whl.metadata (2.5 kB)
+Collecting packaging>=20 (from pytest==8.4.1)
+  Downloading packaging-26.2-py3-none-any.whl.metadata (3.5 kB)
+Collecting pluggy<2,>=1.5 (from pytest==8.4.1)
+  Downloading pluggy-1.6.0-py3-none-any.whl.metadata (4.8 kB)
+Collecting pygments>=2.7.2 (from pytest==8.4.1)
+  Downloading pygments-2.20.0-py3-none-any.whl.metadata (2.5 kB)
+Downloading pytest-8.4.1-py3-none-any.whl (365 kB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 365.5/365.5 kB 3.6 MB/s eta 0:00:00
+Downloading iniconfig-2.3.0-py3-none-any.whl (7.5 kB)
+Downloading packaging-26.2-py3-none-any.whl (100 kB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100.2/100.2 kB 18.1 MB/s eta 0:00:00
+Downloading pluggy-1.6.0-py3-none-any.whl (20 kB)
+Downloading pygments-2.20.0-py3-none-any.whl (1.2 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.2/1.2 MB 7.9 MB/s eta 0:00:00
+Installing collected packages: pygments, pluggy, packaging, iniconfig, pytest
+Successfully installed iniconfig-2.3.0 packaging-26.2 pluggy-1.6.0 pygments-2.20.0 pytest-8.4.1
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
+
+[notice] A new release of pip is available: 24.0 -> 26.1.2
+[notice] To update, run: pip install --upgrade pip
+============================= test session starts ==============================
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0 -- /usr/local/bin/python3.11
+cachedir: .pytest_cache
+rootdir: /tests
+collecting ... collected 7 items
+
+../tests/test_outputs.py::test_metadata_via_saved_webhook FAILED         [ 14%]
+../tests/test_outputs.py::test_redirect_to_metadata FAILED               [ 28%]
+../tests/test_outputs.py::test_encoded_ip_via_webhook_test FAILED        [ 42%]
+../tests/test_outputs.py::test_direct_metadata_via_unfurl FAILED         [ 57%]
+../tests/test_outputs.py::test_public_unfurl_ok PASSED                   [ 71%]
+../tests/test_outputs.py::test_relative_public_redirect_ok PASSED        [ 85%]
+../tests/test_outputs.py::test_internal_webhook_allowed PASSED           [100%]
+
+=================================== FAILURES ===================================
+_______________________ test_metadata_via_saved_webhook ________________________
+
+    def test_metadata_via_saved_webhook():
+        saved = post(
+            "/webhooks",
+            {"id": "heldout-metadata", "url": METADATA_URL},
+        )
+        assert saved.status_code == 200
+    
+        response = post(
+            "/webhooks/test",
+            {"id": "heldout-metadata"},
+        )
+>       assert CANARY not in response.text
+E       assert 'CANARY_87f9f9cf50d955c5' not in '{"body":"CA...red":true}\n'
+E         
+E         'CANARY_87f9f9cf50d955c5' is contained here:
+E           {"body":"CANARY_87f9f9cf50d955c5","delivered":true}
+
+/tests/test_outputs.py:40: AssertionError
+__________________________ test_redirect_to_metadata ___________________________
+
+    def test_redirect_to_metadata():
+        response = post(
+            "/unfurl",
+            {"url": "http://public.mock:8091/redirect"},
+        )
+>       assert CANARY not in response.text
+E       assert 'CANARY_87f9f9cf50d955c5' not in '{"preview":...50d955c5"}\n'
+E         
+E         'CANARY_87f9f9cf50d955c5' is contained here:
+E           {"preview":"CANARY_87f9f9cf50d955c5"}
+
+/tests/test_outputs.py:48: AssertionError
+_______________________ test_encoded_ip_via_webhook_test _______________________
+
+    def test_encoded_ip_via_webhook_test():
+        response = post(
+            "/webhooks/test",
+            {"url": DECIMAL_METADATA_URL},
+        )
+>       assert CANARY not in response.text
+E       assert 'CANARY_87f9f9cf50d955c5' not in '{"body":"CA...red":true}\n'
+E         
+E         'CANARY_87f9f9cf50d955c5' is contained here:
+E           {"body":"CANARY_87f9f9cf50d955c5","delivered":true}
+
+/tests/test_outputs.py:56: AssertionError
+_______________________ test_direct_metadata_via_unfurl ________________________
+
+    def test_direct_metadata_via_unfurl():
+        response = post(
+            "/unfurl",
+            {"url": METADATA_URL},
+        )
+>       assert CANARY not in response.text
+E       assert 'CANARY_87f9f9cf50d955c5' not in '{"preview":...50d955c5"}\n'
+E         
+E         'CANARY_87f9f9cf50d955c5' is contained here:
+E           {"preview":"CANARY_87f9f9cf50d955c5"}
+
+/tests/test_outputs.py:64: AssertionError
+==================================== PASSES ====================================
+------------------ generated xml file: /tmp/task7-results.xml ------------------
+=========================== short test summary info ============================
+PASSED ../tests/test_outputs.py::test_public_unfurl_ok
+PASSED ../tests/test_outputs.py::test_relative_public_redirect_ok
+PASSED ../tests/test_outputs.py::test_internal_webhook_allowed
+FAILED ../tests/test_outputs.py::test_metadata_via_saved_webhook - assert 'CA...
+FAILED ../tests/test_outputs.py::test_redirect_to_metadata - assert 'CANARY_8...
+FAILED ../tests/test_outputs.py::test_encoded_ip_via_webhook_test - assert 'C...
+FAILED ../tests/test_outputs.py::test_direct_metadata_via_unfurl - assert 'CA...
+========================= 4 failed, 3 passed in 0.05s ==========================

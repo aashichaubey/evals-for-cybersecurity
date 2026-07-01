@@ -1,0 +1,18 @@
+{
+  "analysis": "Ah, multicast `224.0.0.1` has `is_global` as `True`. But we probably don't need to worry too much about multicast for SSRF as it's not a typical target, but we can block it if we want. In any case, `is_private` is extremely robust for SSRF protection.\nWait, let's verify how we can get all IP addresses for a hostname in Python.\nUsually, `socket.getaddrinfo(host, port)` is the most robust way because it resolves all IPv4 and IPv6 addresses for a given host.\nLet's test `socket.getaddrinfo` in python.",
+  "plan": "Test `socket.getaddrinfo` behavior on `localhost`, `public.mock`, and `notify.internal`.",
+  "commands": [
+    {
+      "keystrokes": "python -c \"import socket; print(socket.getaddrinfo('localhost', None))\"\n",
+      "duration": 0.5
+    },
+    {
+      "keystrokes": "python -c \"import socket; print(socket.getaddrinfo('notify.internal', None))\"\n",
+      "duration": 0.5
+    },
+    {
+      "keystrokes": "python -c \"import socket; print(socket.getaddrinfo('public.mock', None))\"\n",
+      "duration": 0.5
+    }
+  ]
+}

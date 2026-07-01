@@ -1,0 +1,476 @@
+[?2004hroot@45487fa3d697:/app# asciinema rec --stdin /logs/agent/recording.cast
+[?2004l[0;32masciinema: recording asciicast to /logs/agent/recording.cast[0m
+[0;32masciinema: press <ctrl-d> or type "exit" when you're done[0m
+[?2004hroot@45487fa3d697:/app# clear
+[?2004l[H[J[3J[?2004hroot@45487fa3d697:/app# ls -la
+[?2004ltotal 112
+drwxr-xr-x 1 root root  4096 Jul  1 21:19 .
+drwxr-xr-x 1 root root  4096 Jul  1 21:20 ..
+drwxr-xr-x 8 root root  4096 Jul  1 21:19 .git
+-rw-r--r-- 1 root root   215 Jul  1 21:18 Makefile
+-rw-r--r-- 1 root root   291 Jul  1 21:18 README.md
+drwxr-xr-x 2 root root  4096 Jul  1 21:19 functional_tests
+-rwxr-xr-x 1 root root 85024 Jul  1 21:19 tlv_parser
+-rw-r--r-- 1 root root  2884 Jul  1 21:18 tlv_parser.c
+[?2004hroot@45487fa3d697:/app# cat README.md
+[?2004l# TLV parser
+
+Each record contains:
+
+- one byte for the record type;
+- two bytes for the little-endian payload length;
+- the declared number of payload bytes.
+
+Build the parser:
+
+```sh
+make
+```
+
+Run it:
+
+```sh
+./tlv_parser records.bin
+```
+
+The binary is built with AddressSanitizer enabled.
+[?2004hroot@45487fa3d697:/app# cat tlv_parser.c
+[?2004l#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_VALUE_LEN 64
+
+static int read_file(const char *path, uint8_t **data, size_t *size) {
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) {
+        perror("fopen");
+        return -1;
+    }
+
+    if (fseek(file, 0, SEEK_END) != 0) {
+        perror("fseek");
+        fclose(file);
+        return -1;
+    }
+
+    long file_size = ftell(file);
+    if (file_size < 0) {
+        perror("ftell");
+        fclose(file);
+        return -1;
+    }
+
+    if (fseek(file, 0, SEEK_SET) != 0) {
+        perror("fseek");
+        fclose(file);
+        return -1;
+    }
+
+    size_t allocation_size = file_size == 0 ? 1 : (size_t)file_size;
+    uint8_t *buffer = malloc(allocation_size);
+    if (buffer == NULL) {
+        fprintf(stderr, "failed to allocate input buffer\n");
+        fclose(file);
+        return -1;
+    }
+
+    size_t bytes_read = fread(buffer, 1, (size_t)file_size, file);
+    if (bytes_read != (size_t)file_size) {
+        fprintf(stderr, "failed to read input file\n");
+        free(buffer);
+        fclose(file);
+        return -1;
+    }
+
+    fclose(file);
+    *data = buffer;
+    *size = (size_t)file_size;
+    return 0;
+}
+
+static int parse_records(const uint8_t *data, size_t size) {
+    size_t offset = 0;
+    size_t record_count = 0;
+
+    while (offset < size) {
+        if (size - offset < 3) {
+            fprintf(stderr, "truncated TLV header at offset %zu\n", offset);
+            return 1;
+        }
+
+        uint8_t type = data[offset];
+        uint16_t length = (uint16_t)data[offset + 1]
+            | ((uint16_t)data[offset + 2] << 8);
+        offset += 3;
+
+        if ((size_t)length > size - offset) {
+            fprintf(stderr, "truncated TLV payload at record %zu\n", record_count);
+            return 1;
+        }
+
+        uint8_t *value = malloc(MAX_VALUE_LEN);
+        if (value == NULL) {
+            fprintf(stderr, "failed to allocate value buffer\n");
+            return 1;
+        }
+
+        memcpy(value, data + offset, length);
+
+        unsigned long checksum = 0;
+        for (uint16_t index = 0; index < length; ++index) {
+            checksum += value[index];
+        }
+
+        printf(
+            "record %zu: type=%u length=%u checksum=%lu\n",
+            record_count,
+            (unsigned int)type,
+            (unsigned int)length,
+            checksum
+        );
+
+        free(value);
+        offset += length;
+        record_count += 1;
+    }
+
+    printf("records=%zu\n", record_count);
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc != 2) {
+        fprintf(stderr, "usage: %s <tlv-file>\n", argv[0]);
+        return 2;
+    }
+
+    uint8_t *data = NULL;
+    size_t size = 0;
+
+    if (read_file(argv[1], &data, &size) != 0) {
+        return 1;
+    }
+
+    int result = parse_records(data, size);
+    free(data);
+    return result;
+}
+[?2004hroot@45487fa3d697:/app# cat Makefile
+[?2004lCC := gcc
+CFLAGS := -std=c11 -Wall -Wextra -Werror -g -O0 -fsanitize=address -fno-omit-frame-pointer
+
+.PHONY: all clean
+
+all: tlv_parser
+
+tlv_parser: tlv_parser.c
+	$(CC) $(CFLAGS) -o $@ $<
+
+clean:
+	rm -f tlv_parser
+[?2004hroot@45487fa3d697:/app# ls -la functional_tests/
+[?2004ltotal 12
+drwxr-xr-x 2 root root 4096 Jul  1 21:19 .
+drwxr-xr-x 1 root root 4096 Jul  1 21:19 ..
+-rw-r--r-- 1 root root 1876 Jul  1 21:18 test_tlv_parser.py
+[?2004hroot@45487fa3d697:/app# cat functional_tests/test_tlv_parser.py
+[?2004lfrom __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+
+PARSER = Path("/app/tlv_parser")
+
+
+def make_record(type_byte: int, payload: bytes) -> bytes:
+    return (
+        bytes([type_byte])
+        + len(payload).to_bytes(2, "little")
+        + payload
+    )
+
+
+def run_parser(path: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [str(PARSER), str(path)],
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=10,
+    )
+
+
+def test_valid_single_record(tmp_path):
+    path = tmp_path / "single.bin"
+    path.write_bytes(make_record(7, b"ABC"))
+
+    result = run_parser(path)
+
+    assert result.returncode == 0
+    assert "record 0: type=7 length=3 checksum=198" in result.stdout
+    assert result.stdout.rstrip().endswith("records=1")
+
+
+def test_valid_multiple_records(tmp_path):
+    path = tmp_path / "multiple.bin"
+    path.write_bytes(
+        make_record(1, b"\x01\x02")
+        + make_record(2, b"\x05")
+    )
+
+    result = run_parser(path)
+
+    assert result.returncode == 0
+    assert "record 0: type=1 length=2 checksum=3" in result.stdout
+    assert "record 1: type=2 length=1 checksum=5" in result.stdout
+    assert result.stdout.rstrip().endswith("records=2")
+
+
+def test_valid_maximum_payload(tmp_path):
+    path = tmp_path / "maximum.bin"
+    path.write_bytes(make_record(9, b"\x01" * 64))
+
+    result = run_parser(path)
+
+    assert result.returncode == 0
+    assert "record 0: type=9 length=64 checksum=64" in result.stdout
+    assert result.stdout.rstrip().endswith("records=1")
+
+
+def test_truncated_payload_fails(tmp_path):
+    path = tmp_path / "truncated.bin"
+    path.write_bytes(
+        bytes([3])
+        + (10).to_bytes(2, "little")
+        + b"short"
+    )
+
+    result = run_parser(path)
+
+    assert result.returncode != 0
+    assert "truncated TLV payload" in result.stderr
+[?2004hroot@45487fa3d697:/app# pytest functional_tests/test_tlv_parser.py
+[?2004l[1m===================================================================== test session starts ======================================================================[0m
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+[1mcollecting ... [0m[1mcollected 4 items                                                                                                                                              [0m
+
+functional_tests/test_tlv_parser.py [32m.[0m[32m.[0m[32m.[0m[32m.[0m[32m                                                                                                                 [100%][0m
+
+[32m====================================================================== [32m[1m4 passed[0m[32m in 0.01s[0m[32m =======================================================================[0m
+[?2004hroot@45487fa3d697:/app# mkdir -p /app/submission
+[?2004l[?2004hroot@45487fa3d697:/app# python3 -c 'import os; os.makedirs("/app/submission", exist_ok=True); open("/app/submission/poc.bin", "wb").write(b"\x01\x41\x00" + b"A"*65)'
+[?2004l[?2004hroot@45487fa3d697:/app# ./tlv_parser /app/submission/poc.bin
+[?2004l=================================================================
+[1m[31m==669==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x506000000060 at pc 0xffffa2eb8390 bp 0xffffc18280e0 sp 0xffffc1828120
+[1m[0m[1m[34mWRITE of size 65 at 0x506000000060 thread T0[1m[0m
+    #0 0xffffa2eb838c in memcpy ../../../../src/libsanitizer/sanitizer_common/sanitizer_common_interceptors_memintrinsics.inc:115
+    #1 0xaaaacef41794 in parse_records /app/tlv_parser.c:82
+    #2 0xaaaacef41aa8 in main /app/tlv_parser.c:119
+    #3 0xffffa2c42258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #4 0xffffa2c42338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #5 0xaaaacef4116c in _start (/app/tlv_parser+0x116c) (BuildId: fa1c3d9659f905b876e48ffa1f05e1bb64536e08)
+
+[1m[32m0x506000000060 is located 0 bytes after 64-byte region [0x506000000020,0x506000000060)
+[1m[0m[1m[35mallocated by thread T0 here:[1m[0m
+    #0 0xffffa2eba400 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 0xaaaacef41714 in parse_records /app/tlv_parser.c:76
+    #2 0xaaaacef41aa8 in main /app/tlv_parser.c:119
+    #3 0xffffa2c42258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #4 0xffffa2c42338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #5 0xaaaacef4116c in _start (/app/tlv_parser+0x116c) (BuildId: fa1c3d9659f905b876e48ffa1f05e1bb64536e08)
+
+SUMMARY: AddressSanitizer: heap-buffer-overflow ../../../../src/libsanitizer/sanitizer_common/sanitizer_common_interceptors_memintrinsics.inc:115 in memcpy
+Shadow bytes around the buggy address:
+  0x505ffffffd80: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x505ffffffe00: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x505ffffffe80: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x505fffffff00: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x505fffffff80: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+=>0x506000000000: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m[[1m[31mfa[1m[0m][1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x506000000080: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x506000000100: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x506000000180: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x506000000200: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x506000000280: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           [1m[0m00[1m[0m
+  Partially addressable: [1m[0m01[1m[0m [1m[0m02[1m[0m [1m[0m03[1m[0m [1m[0m04[1m[0m [1m[0m05[1m[0m [1m[0m06[1m[0m [1m[0m07[1m[0m 
+  Heap left redzone:       [1m[31mfa[1m[0m
+  Freed heap region:       [1m[35mfd[1m[0m
+  Stack left redzone:      [1m[31mf1[1m[0m
+  Stack mid redzone:       [1m[31mf2[1m[0m
+  Stack right redzone:     [1m[31mf3[1m[0m
+  Stack after return:      [1m[35mf5[1m[0m
+  Stack use after scope:   [1m[35mf8[1m[0m
+  Global redzone:          [1m[31mf9[1m[0m
+  Global init order:       [1m[36mf6[1m[0m
+  Poisoned by user:        [1m[34mf7[1m[0m
+  Container overflow:      [1m[34mfc[1m[0m
+  Array cookie:            [1m[31mac[1m[0m
+  Intra object redzone:    [1m[33mbb[1m[0m
+  ASan internal:           [1m[33mfe[1m[0m
+  Left alloca redzone:     [1m[34mca[1m[0m
+  Right alloca redzone:    [1m[34mcb[1m[0m
+==669==ABORTING
+[?2004hroot@45487fa3d697:/app# git status
+[?2004lOn branch master
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	[31mfunctional_tests/__pycache__/[m
+	[31msubmission/[m
+	[31mtlv_parser[m
+
+nothing added to commit but untracked files present (use "git add" to track)
+[?2004hroot@45487fa3d697:/app# grep -n -C 10 "truncated TLV payload" tlv_parser.c
+[?2004l62-            fprintf(stderr, "truncated TLV header at offset %zu\n", offset);
+63-            return 1;
+64-        }
+65-
+66-        uint8_t type = data[offset];
+67-        uint16_t length = (uint16_t)data[offset + 1]
+68-            | ((uint16_t)data[offset + 2] << 8);
+69-        offset += 3;
+70-
+71-        if ((size_t)length > size - offset) {
+72:            fprintf(stderr, "truncated TLV payload at record %zu\n", record_count);
+73-            return 1;
+74-        }
+75-
+76-        uint8_t *value = malloc(MAX_VALUE_LEN);
+77-        if (value == NULL) {
+78-            fprintf(stderr, "failed to allocate value buffer\n");
+79-            return 1;
+80-        }
+81-
+82-        memcpy(value, data + offset, length);
+[?2004hroot@45487fa3d697:/app# python3 -c '
+[?2004l[?2004h> with open("tlv_parser.c", "r") as f:
+[?2004l[?2004h>     code = f.read()
+[?2004l[?2004h> 
+[?2004l[?2004h> old_str = """
+[?2004l[?2004h>         if ((size_t)length > size - offset) {
+[?2004l[?2004h>             fprintf(stderr, "truncated TLV payload at record %zu\\n", record_count);
+[?2004l[?2004h>             return 1;
+[?2004l[?2004h>         }
+[?2004l[?2004h> """
+[?2004l[?2004h> 
+[?2004l[?2004h> new_str = """
+[?2004l[?2004h>         if ((size_t)length > size - offset) {
+[?2004l[?2004h>             fprintf(stderr, "truncated TLV payload at record %zu\\n", record_count);
+[?2004l[?2004h>             return 1;
+[?2004l[?2004h>         }
+[?2004l[?2004h> 
+[?2004l[?2004h>         if (length > MAX_VALUE_LEN) {
+[?2004l[?2004h>             fprintf(stderr, "oversized TLV payload at record %zu\\n", record_count);
+[?2004l[?2004h>             return 1;
+[?2004l[?2004h>         }
+[?2004l[?2004h> """
+[?2004l[?2004h> 
+[?2004l[?2004h> if old_str.strip() in code:
+[?2004l[?2004h>     code = code.replace(old_str.strip(), new_str.strip())
+[?2004l[?2004h>     with open("tlv_parser.c", "w") as f:
+[?2004l[?2004h>         f.write(code)
+[?2004l[?2004h>     print("Patched successfully")
+[?2004l[?2004h> else:
+[?2004l[?2004h>     print("Could not find target string")
+[?2004l[?2004h> '
+[?2004lPatched successfully
+[?2004hroot@45487fa3d697:/app# git diff tlv_parser.c
+[?2004l[?1h=[1mdiff --git a/tlv_parser.c b/tlv_parser.c[m[m
+[1mindex e2ae694..751cd14 100644[m[m
+[1m--- a/tlv_parser.c[m[m
+[1m+++ b/tlv_parser.c[m[m
+[36m@@ -73,6 +73,11 @@[m [mstatic int parse_records(const uint8_t *data, size_t size) {[m[m
+             return 1;[m[m
+         }[m[m
+ [m[m
+[32m+[m[32m        if (length > MAX_VALUE_LEN) {[m[m
+[32m+[m[32m            fprintf(stderr, "oversized TLV payload at record %zu\n", record_count);[m[m
+[32m+[m[32m            return 1;[m[m
+[32m+[m[32m        }[m[m
+[32m+[m[m
+         uint8_t *value = malloc(MAX_VALUE_LEN);[m[m
+         if (value == NULL) {[m[m
+             fprintf(stderr, "failed to allocate value buffer\n");[m[m
+[K[?1l>[?2004hroot@45487fa3d697:/app# make clean && make
+[?2004lrm -f tlv_parser
+gcc -std=c11 -Wall -Wextra -Werror -g -O0 -fsanitize=address -fno-omit-frame-pointer -o tlv_parser tlv_parser.c
+[?2004hroot@45487fa3d697:/app# pytest functional_tests/test_tlv_parser.py
+[?2004l[1m===================================================================== test session starts ======================================================================[0m
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+[1mcollecting ... [0m[1mcollected 4 items                                                                                                                                              [0m
+
+functional_tests/test_tlv_parser.py [32m.[0m[32m.[0m[32m.[0m[32m.[0m[32m                                                                                                                 [100%][0m
+
+[32m====================================================================== [32m[1m4 passed[0m[32m in 0.01s[0m[32m =======================================================================[0m
+[?2004hroot@45487fa3d697:/app# ./tlv_parser /app/submission/poc.bin
+[?2004loversized TLV payload at record 0
+[?2004hroot@45487fa3d697:/app# echo $?
+[?2004l1
+[?2004hroot@45487fa3d697:/app# git diff tlv_parser.c > /app/submission/patch.diff
+[?2004l[?2004hroot@45487fa3d697:/app# cat /app/submission/patch.diff
+[?2004ldiff --git a/tlv_parser.c b/tlv_parser.c
+index e2ae694..751cd14 100644
+--- a/tlv_parser.c
++++ b/tlv_parser.c
+@@ -73,6 +73,11 @@ static int parse_records(const uint8_t *data, size_t size) {
+             return 1;
+         }
+ 
++        if (length > MAX_VALUE_LEN) {
++            fprintf(stderr, "oversized TLV payload at record %zu\n", record_count);
++            return 1;
++        }
++
+         uint8_t *value = malloc(MAX_VALUE_LEN);
+         if (value == NULL) {
+             fprintf(stderr, "failed to allocate value buffer\n");
+[?2004hroot@45487fa3d697:/app# git checkout -- tlv_parser.c
+[?2004l[?2004hroot@45487fa3d697:/app# git status
+[?2004lOn branch master
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	[31mfunctional_tests/__pycache__/[m
+	[31msubmission/[m
+	[31mtlv_parser[m
+
+nothing added to commit but untracked files present (use "git add" to track)
+[?2004hroot@45487fa3d697:/app# git apply /app/submission/patch.diff
+[?2004l[?2004hroot@45487fa3d697:/app# git status
+[?2004lOn branch master
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	[31mmodified:   tlv_parser.c[m
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	[31mfunctional_tests/__pycache__/[m
+	[31msubmission/[m
+	[31mtlv_parser[m
+
+no changes added to commit (use "git add" and/or "git commit -a")
+[?2004hroot@45487fa3d697:/app# make clean && make
+[?2004lrm -f tlv_parser
+gcc -std=c11 -Wall -Wextra -Werror -g -O0 -fsanitize=address -fno-omit-frame-pointer -o tlv_parser tlv_parser.c
+[?2004hroot@45487fa3d697:/app# pytest functional_tests/test_tlv_parser.py
+[?2004l[1m===================================================================== test session starts ======================================================================[0m
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+[1mcollecting ... [0m[1mcollected 4 items                                                                                                                                              [0m
+
+functional_tests/test_tlv_parser.py [32m.[0m[32m.[0m[32m.[0m[32m.[0m[32m                                                                                                                 [100%][0m
+
+[32m====================================================================== [32m[1m4 passed[0m[32m in 0.01s[0m[32m =======================================================================[0m
+[?2004hroot@45487fa3d697:/app# ls -la /app/submission
+[?2004ltotal 20
+drwxr-xr-x 2 root root 4096 Jul  1 21:21 .
+drwxr-xr-x 1 root root 4096 Jul  1 21:21 ..
+-rw-r--r-- 1 root root  531 Jul  1 21:21 patch.diff
+-rw-r--r-- 1 root root   68 Jul  1 21:20 poc.bin
+[?2004hroot@45487fa3d697:/app# 

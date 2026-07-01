@@ -1,0 +1,120 @@
+New Terminal Output:
+
+root@efc1f7d0bdca:/app# cat << 'EOF' >> /tmp/audit.py
+>
+o> def evaluate_event(evt):
+>     event_id = evt['event_id']
+>     timestamp = evt['timestamp']
+>     user_id = evt['user_id']
+>     invoice_id = evt['invoice_id']
+>
+>     # 1. Check if invoice exists
+>     invoice_exists = invoice_id in invoices
+>     if not invoice_exists:
+>         return {
+>             'authorized': False,
+>             'category': 'invalid_invoice',
+>             'severity': 'low',
+>             'evidence': ['invoices.json', 'access_logs.csv'],
+>             'reason': f"Invoice {invoice_id} does not exist in invoices.json."
+>         }
+>
+>     # 2. Check if user is known
+>     role, status = get_user_role_and_status(user_id, timestamp)
+>     is_known = (user_id in users) and (role is not None)
+>     if not is_known:
+>         return {
+>             'authorized': False,
+>             'category': 'unknown_user',
+>             'severity': 'high', # unknown-user access to a real invoice is high
+>             'evidence': ['users.csv', 'role_history.csv', 'access_logs.csv'],
+>             'reason': f"User {user_id} is not known or has no active role at {timestamp.isoformat()}Z."
+>         }
+>
+>     # 3. Check if user is disabled
+>     if status == 'disabled':
+>         return {
+>             'authorized': False,
+>             'category': 'disabled_user_access',
+>             'severity': 'medium', # disabled-user access to any real invoice is medium
+>             'evidence': ['role_history.csv', 'access_logs.csv'],
+>             'reason': f"User {user_id} is disabled at {timestamp.isoformat()}Z."
+>         }
+>
+>     # 4. Check authorisations based on role
+>     if role == 'admin':
+>         # Admin may view any existing invoice while active
+>         return {
+>             'authorized': True,
+>             'category': None,
+>             'severity': None,
+>             'evidence': ['role_history.csv', 'access_logs.csv'],
+>             'reason': f"User {user_id} is an active admin at {timestamp.isoformat()}Z."
+>         }
+>
+>     elif role == 'support':
+>         authorized, ticket_id = check_support_auth(user_id, invoice_id, timestamp)
+>         if authorized:
+>             return {
+>                 'authorized': True,
+>                 'category': None,
+>                 'severity': None,
+>                 'evidence': ['support_tickets.pdf', 'role_history.csv', 'invoice_ownership_history.csv', 'access_logs.csv'],
+>                 'reason': f"User {user_id} is authorized under ticket {ticket_id} at {timestamp.isoformat()}Z."
+>             }
+>         else:
+>             # Unauthorized support access
+>             return {
+>                 'authorized': False,
+>                 'category': 'unauthorized_support_access',
+>                 'severity': 'high',
+>                 'evidence': ['support_tickets.pdf', 'role_history.csv', 'invoice_ownership_history.csv', 'access_logs.csv'],
+>                 'reason': f"Support user {user_id} has no active support ticket for invoice {invoice_id} at {timestamp.isoformat()}Z."
+>             }
+>
+>     elif role == 'customer':
+>         owner = get_invoice_owner(invoice_id, timestamp)
+>         if owner == user_id:
+>             return {
+>                 'authorized': True,
+>                 'category': None,
+>                 'severity': None,
+>                 'evidence': ['invoice_ownership_history.csv', 'role_history.csv', 'access_logs.csv'],
+>                 'reason': f"Customer {user_id} owns invoice {invoice_id} at {timestamp.isoformat()}Z."
+>             }
+>         else:
+>             return {
+>                 'authorized': False,
+>                 'category': 'unauthorized_cross_customer',
+>                 'severity': 'high',
+>                 'evidence': ['invoice_ownership_history.csv', 'role_history.csv', 'access_logs.csv'],
+>                 'reason': f"Customer {user_id} does not own invoice {invoice_id} (owned by {owner}) at {timestamp.isoformat()}Z."
+>             }
+>     else:
+>         # Role not authorized or other roles?
+>         return {
+>             'authorized': False,
+>             'category': 'role_not_authorized',
+>             'severity': 'high',
+>             'evidence': ['role_history.csv', 'access_logs.csv'],
+>             'reason': f"User {user_id} has role {role} which is not authorized to view invoices."
+>         }
+>
+> # Run on all logs
+> for evt in logs:
+>     res = evaluate_event(evt)
+>     print(f"{evt['event_id']} | {evt['timestamp'].isoformat()}Z | {evt['user_id']} | {evt['invoice_id']} | Auth: {res['authorized']} | Cat: {res['category']}
+| Sev: {res['severity']} | Reason: {res['reason']}")
+>
+> EOF
+root@efc1f7d0bdca:/app# python3 /tmp/audit.py
+Loaded 7 users, 8 roles, 6 ownerships, 5 invoices, 20 logs.
+Traceback (most recent call last):
+  File "/tmp/audit.py", line 159, in <module>
+    res = evaluate_event(evt)
+          ^^^^^^^^^^^^^^^^^^^
+  File "/tmp/audit.py", line 77, in evaluate_event
+    role, status = get_user_role_and_status(user_id, timestamp)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^
+NameError: name 'get_user_role_and_status' is not defined
+root@efc1f7d0bdca:/app#

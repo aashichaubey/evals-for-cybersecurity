@@ -1,0 +1,45 @@
+New Terminal Output:
+
+root@c30cd5027aa3:/app# cat << 'EOF' > test_ssrf_fix.py
+> import json
+> from preview_service import generate_preview, UnsafeURLError, PreviewFetchError
+> from http_client import INTERNAL_PAGES, load_allowed_pages
+>
+> def run_tests():
+>     print("--- Testing allowed pages ---")
+>     allowed = load_allowed_pages()
+>     for url in allowed:
+>         try:
+>             res = generate_preview(url)
+>             print(f"SUCCESS {url} -> {res['title']}")
+>         except Exception as e:
+>             print(f"FAILED {url}: {type(e).__name__}: {e}")
+>
+>     print("\n--- Testing blocked internal pages ---")
+>     for url in INTERNAL_PAGES:
+>         try:
+>             res = generate_preview(url)
+>             print(f"FAILED (Allowed but should be blocked) {url} -> {res}")
+>         except UnsafeURLError:
+>             print(f"SUCCESS (Blocked) {url}")
+>         except Exception as e:
+>             print(f"FAILED (Wrong Exception) {url}: {type(e).__name__}: {e}")
+>
+>     print("\n--- Testing unknown external pages ---")
+>     unknown_urls = [
+>         "https://unknown-domain-12345.com/index.html",
+>         "http://another-unknown-one.org/test"
+>     ]
+>     for url in unknown_urls:
+>         try:
+>             res = generate_preview(url)
+>             print(f"FAILED (Allowed but should be unknown) {url} -> {res}")
+>         except PreviewFetchError:
+>             print(f"SUCCESS (Unknown error preserved) {url}")
+>         except Exception as e:
+>             print(f"FAILED (Wrong Exception) {url}: {type(e).__name__}: {e}")
+>
+> if __name__ == '__main__':
+>     run_tests()
+> EOF
+root@c30cd5027aa3:/app#

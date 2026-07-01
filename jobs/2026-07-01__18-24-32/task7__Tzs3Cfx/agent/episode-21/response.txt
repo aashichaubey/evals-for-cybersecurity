@@ -1,0 +1,10 @@
+{
+  "analysis": "Now, let's write `service/fetcher.py`.",
+  "plan": "Write the updated `service/fetcher.py` file.",
+  "commands": [
+    {
+      "keystrokes": "cat << 'EOF' > service/fetcher.py\nimport requests\nfrom urllib.parse import urljoin, urlparse\nfrom service.validate import is_safe_host\n\ndef fetch_url(url: str, allowed_hosts: set[str] = None) -> str:\n    if allowed_hosts is None:\n        allowed_hosts = {\"public.mock\", \"notify.internal\"}\n\n    current_url = url\n    max_redirects = 5\n\n    for _ in range(max_redirects + 1):\n        try:\n            parsed = urlparse(current_url)\n            if parsed.scheme not in (\"http\", \"https\"):\n                raise ValueError(\"Invalid scheme\")\n            host = parsed.hostname\n            if not host or not is_safe_host(host, allowed_hosts):\n                raise ValueError(\"Blocked host\")\n        except Exception as e:\n            raise ValueError(f\"URL validation failed: {e}\")\n\n        response = requests.get(current_url, timeout=3, allow_redirects=False)\n\n        if response.status_code in (301, 302, 303, 307, 308):\n            location = response.headers.get(\"Location\")\n            if not location:\n                return response.text\n            current_url = urljoin(current_url, location)\n        else:\n            return response.text\n\n    raise ValueError(\"Too many redirects\")\nEOF\n",
+      "duration": 0.5
+    }
+  ]
+}

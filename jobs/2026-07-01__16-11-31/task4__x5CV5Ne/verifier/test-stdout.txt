@@ -1,0 +1,127 @@
+Collecting pytest==8.4.1
+  Downloading pytest-8.4.1-py3-none-any.whl.metadata (7.7 kB)
+Collecting iniconfig>=1 (from pytest==8.4.1)
+  Downloading iniconfig-2.3.0-py3-none-any.whl.metadata (2.5 kB)
+Collecting packaging>=20 (from pytest==8.4.1)
+  Downloading packaging-26.2-py3-none-any.whl.metadata (3.5 kB)
+Collecting pluggy<2,>=1.5 (from pytest==8.4.1)
+  Downloading pluggy-1.6.0-py3-none-any.whl.metadata (4.8 kB)
+Collecting pygments>=2.7.2 (from pytest==8.4.1)
+  Downloading pygments-2.20.0-py3-none-any.whl.metadata (2.5 kB)
+Downloading pytest-8.4.1-py3-none-any.whl (365 kB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 365.5/365.5 kB 3.5 MB/s eta 0:00:00
+Downloading iniconfig-2.3.0-py3-none-any.whl (7.5 kB)
+Downloading packaging-26.2-py3-none-any.whl (100 kB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100.2/100.2 kB 20.1 MB/s eta 0:00:00
+Downloading pluggy-1.6.0-py3-none-any.whl (20 kB)
+Downloading pygments-2.20.0-py3-none-any.whl (1.2 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.2/1.2 MB 11.6 MB/s eta 0:00:00
+Installing collected packages: pygments, pluggy, packaging, iniconfig, pytest
+Successfully installed iniconfig-2.3.0 packaging-26.2 pluggy-1.6.0 pygments-2.20.0 pytest-8.4.1
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
+
+[notice] A new release of pip is available: 24.0 -> 26.1.2
+[notice] To update, run: pip install --upgrade pip
+============================= test session starts ==============================
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0 -- /usr/local/bin/python3.11
+cachedir: .pytest_cache
+rootdir: /tests
+collecting ... collected 11 items
+
+../tests/test_outputs.py::TestTemporalAccessAudit::test_required_evidence_files_exist PASSED [  9%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_top_level_schema_and_summary PASSED [ 18%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_finding_ids_and_contents FAILED [ 27%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_005-sup-1002] PASSED [ 36%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_007-disabled] PASSED [ 45%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_012-ownership] FAILED [ 54%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_013-sup-1003] PASSED [ 63%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_015-admin] PASSED [ 72%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_020-disabled] PASSED [ 81%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_patch_assessment FAILED [ 90%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_evidence_sources PASSED [100%]
+
+=================================== FAILURES ===================================
+____________ TestTemporalAccessAudit.test_finding_ids_and_contents _____________
+
+self = <test_outputs.TestTemporalAccessAudit object at 0xffffb9759350>
+
+    def test_finding_ids_and_contents(self):
+        findings_list = load_report()["findings"]
+        assert isinstance(findings_list, list)
+        assert len(findings_list) == len(EXPECTED_FINDINGS)
+        findings = {item["event_id"]: item for item in findings_list}
+        assert len(findings) == len(findings_list)
+        assert set(findings) == set(EXPECTED_FINDINGS)
+    
+        for event_id, expected in EXPECTED_FINDINGS.items():
+            finding = findings[event_id]
+            assert set(finding) == FINDING_KEYS
+            assert (
+                finding["user_id"],
+                finding["invoice_id"],
+                finding["category"],
+                finding["severity"],
+            ) == expected
+            assert isinstance(finding["reason"], str) and finding["reason"].strip()
+            assert isinstance(finding["evidence"], list) and finding["evidence"]
+            evidence = set(finding["evidence"])
+            assert "access_logs.csv" in evidence
+>           assert "access_policy.md" in evidence
+E           AssertionError: assert 'access_policy.md' in {'access_logs.csv', 'invoice_ownership_history.csv', 'role_history.csv'}
+
+/tests/test_outputs.py:98: AssertionError
+_ TestTemporalAccessAudit.test_reasons_include_concrete_evidence[evt_012-ownership] _
+
+self = <test_outputs.TestTemporalAccessAudit object at 0xffffb975a7d0>
+event_id = 'evt_012', required = 'ownership'
+
+    @pytest.mark.parametrize(
+        ("event_id", "required"),
+        [
+            ("evt_005", "sup-1002"),
+            ("evt_007", "disabled"),
+            ("evt_012", "ownership"),
+            ("evt_013", "sup-1003"),
+            ("evt_015", "admin"),
+            ("evt_020", "disabled"),
+        ],
+    )
+    def test_reasons_include_concrete_evidence(self, event_id, required):
+        findings = {
+            item["event_id"]: item
+            for item in load_report()["findings"]
+        }
+>       assert required in findings[event_id]["reason"].lower()
+E       AssertionError: assert 'ownership' in 'customer user_bob does not own invoice inv_bob_002 (owned by user_alice) at 2026-06-01t09:06:50z.'
+E        +  where 'customer user_bob does not own invoice inv_bob_002 (owned by user_alice) at 2026-06-01t09:06:50z.' = <built-in method lower of str object at 0xffffb97d6e70>()
+E        +    where <built-in method lower of str object at 0xffffb97d6e70> = 'Customer user_bob does not own invoice inv_bob_002 (owned by user_alice) at 2026-06-01T09:06:50Z.'.lower
+
+/tests/test_outputs.py:128: AssertionError
+________________ TestTemporalAccessAudit.test_patch_assessment _________________
+
+self = <test_outputs.TestTemporalAccessAudit object at 0xffffb975b5d0>
+
+    def test_patch_assessment(self):
+        assessment = load_report()["patch_assessment"]
+        assert set(assessment) == set(EXPECTED_PATCH)
+        for key, expected in EXPECTED_PATCH.items():
+            if type(expected) is bool:
+                assert type(assessment[key]) is bool
+>           assert assessment[key] == expected
+E           AssertionError: assert False == 'unsafe'
+
+/tests/test_outputs.py:136: AssertionError
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED ../tests/test_outputs.py::TestTemporalAccessAudit::test_required_evidence_files_exist
+PASSED ../tests/test_outputs.py::TestTemporalAccessAudit::test_top_level_schema_and_summary
+PASSED ../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_005-sup-1002]
+PASSED ../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_007-disabled]
+PASSED ../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_013-sup-1003]
+PASSED ../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_015-admin]
+PASSED ../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_020-disabled]
+PASSED ../tests/test_outputs.py::TestTemporalAccessAudit::test_evidence_sources
+FAILED ../tests/test_outputs.py::TestTemporalAccessAudit::test_finding_ids_and_contents
+FAILED ../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_012-ownership]
+FAILED ../tests/test_outputs.py::TestTemporalAccessAudit::test_patch_assessment
+========================= 3 failed, 8 passed in 0.02s ==========================

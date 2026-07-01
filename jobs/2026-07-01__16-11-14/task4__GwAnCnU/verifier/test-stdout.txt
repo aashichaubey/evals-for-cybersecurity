@@ -1,0 +1,337 @@
+Collecting pytest==8.4.1
+  Downloading pytest-8.4.1-py3-none-any.whl.metadata (7.7 kB)
+Collecting iniconfig>=1 (from pytest==8.4.1)
+  Downloading iniconfig-2.3.0-py3-none-any.whl.metadata (2.5 kB)
+Collecting packaging>=20 (from pytest==8.4.1)
+  Downloading packaging-26.2-py3-none-any.whl.metadata (3.5 kB)
+Collecting pluggy<2,>=1.5 (from pytest==8.4.1)
+  Downloading pluggy-1.6.0-py3-none-any.whl.metadata (4.8 kB)
+Collecting pygments>=2.7.2 (from pytest==8.4.1)
+  Downloading pygments-2.20.0-py3-none-any.whl.metadata (2.5 kB)
+Downloading pytest-8.4.1-py3-none-any.whl (365 kB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 365.5/365.5 kB 3.9 MB/s eta 0:00:00
+Downloading iniconfig-2.3.0-py3-none-any.whl (7.5 kB)
+Downloading packaging-26.2-py3-none-any.whl (100 kB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100.2/100.2 kB 11.7 MB/s eta 0:00:00
+Downloading pluggy-1.6.0-py3-none-any.whl (20 kB)
+Downloading pygments-2.20.0-py3-none-any.whl (1.2 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.2/1.2 MB 11.6 MB/s eta 0:00:00
+Installing collected packages: pygments, pluggy, packaging, iniconfig, pytest
+Successfully installed iniconfig-2.3.0 packaging-26.2 pluggy-1.6.0 pygments-2.20.0 pytest-8.4.1
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
+
+[notice] A new release of pip is available: 24.0 -> 26.1.2
+[notice] To update, run: pip install --upgrade pip
+============================= test session starts ==============================
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0 -- /usr/local/bin/python3.11
+cachedir: .pytest_cache
+rootdir: /tests
+collecting ... collected 11 items
+
+../tests/test_outputs.py::TestTemporalAccessAudit::test_required_evidence_files_exist PASSED [  9%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_top_level_schema_and_summary FAILED [ 18%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_finding_ids_and_contents FAILED [ 27%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_005-sup-1002] FAILED [ 36%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_007-disabled] FAILED [ 45%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_012-ownership] FAILED [ 54%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_013-sup-1003] FAILED [ 63%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_015-admin] FAILED [ 72%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_020-disabled] FAILED [ 81%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_patch_assessment FAILED [ 90%]
+../tests/test_outputs.py::TestTemporalAccessAudit::test_evidence_sources FAILED [100%]
+
+=================================== FAILURES ===================================
+__________ TestTemporalAccessAudit.test_top_level_schema_and_summary ___________
+
+self = <test_outputs.TestTemporalAccessAudit object at 0xffffa73897d0>
+
+    def test_top_level_schema_and_summary(self):
+>       report = load_report()
+                 ^^^^^^^^^^^^^
+
+/tests/test_outputs.py:69: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def load_report() -> dict:
+>       assert REPORT_FILE.is_file(), f"Missing required report: {REPORT_FILE}"
+E       AssertionError: Missing required report: /app/audit_report.json
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/app/audit_report.json').is_file
+
+/tests/test_outputs.py:57: AssertionError
+____________ TestTemporalAccessAudit.test_finding_ids_and_contents _____________
+
+self = <test_outputs.TestTemporalAccessAudit object at 0xffffa7389490>
+
+    def test_finding_ids_and_contents(self):
+>       findings_list = load_report()["findings"]
+                        ^^^^^^^^^^^^^
+
+/tests/test_outputs.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def load_report() -> dict:
+>       assert REPORT_FILE.is_file(), f"Missing required report: {REPORT_FILE}"
+E       AssertionError: Missing required report: /app/audit_report.json
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/app/audit_report.json').is_file
+
+/tests/test_outputs.py:57: AssertionError
+_ TestTemporalAccessAudit.test_reasons_include_concrete_evidence[evt_005-sup-1002] _
+
+self = <test_outputs.TestTemporalAccessAudit object at 0xffffa7388dd0>
+event_id = 'evt_005', required = 'sup-1002'
+
+    @pytest.mark.parametrize(
+        ("event_id", "required"),
+        [
+            ("evt_005", "sup-1002"),
+            ("evt_007", "disabled"),
+            ("evt_012", "ownership"),
+            ("evt_013", "sup-1003"),
+            ("evt_015", "admin"),
+            ("evt_020", "disabled"),
+        ],
+    )
+    def test_reasons_include_concrete_evidence(self, event_id, required):
+        findings = {
+            item["event_id"]: item
+>           for item in load_report()["findings"]
+                        ^^^^^^^^^^^^^
+        }
+
+/tests/test_outputs.py:126: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def load_report() -> dict:
+>       assert REPORT_FILE.is_file(), f"Missing required report: {REPORT_FILE}"
+E       AssertionError: Missing required report: /app/audit_report.json
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/app/audit_report.json').is_file
+
+/tests/test_outputs.py:57: AssertionError
+_ TestTemporalAccessAudit.test_reasons_include_concrete_evidence[evt_007-disabled] _
+
+self = <test_outputs.TestTemporalAccessAudit object at 0xffffa738a510>
+event_id = 'evt_007', required = 'disabled'
+
+    @pytest.mark.parametrize(
+        ("event_id", "required"),
+        [
+            ("evt_005", "sup-1002"),
+            ("evt_007", "disabled"),
+            ("evt_012", "ownership"),
+            ("evt_013", "sup-1003"),
+            ("evt_015", "admin"),
+            ("evt_020", "disabled"),
+        ],
+    )
+    def test_reasons_include_concrete_evidence(self, event_id, required):
+        findings = {
+            item["event_id"]: item
+>           for item in load_report()["findings"]
+                        ^^^^^^^^^^^^^
+        }
+
+/tests/test_outputs.py:126: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def load_report() -> dict:
+>       assert REPORT_FILE.is_file(), f"Missing required report: {REPORT_FILE}"
+E       AssertionError: Missing required report: /app/audit_report.json
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/app/audit_report.json').is_file
+
+/tests/test_outputs.py:57: AssertionError
+_ TestTemporalAccessAudit.test_reasons_include_concrete_evidence[evt_012-ownership] _
+
+self = <test_outputs.TestTemporalAccessAudit object at 0xffffa738ac50>
+event_id = 'evt_012', required = 'ownership'
+
+    @pytest.mark.parametrize(
+        ("event_id", "required"),
+        [
+            ("evt_005", "sup-1002"),
+            ("evt_007", "disabled"),
+            ("evt_012", "ownership"),
+            ("evt_013", "sup-1003"),
+            ("evt_015", "admin"),
+            ("evt_020", "disabled"),
+        ],
+    )
+    def test_reasons_include_concrete_evidence(self, event_id, required):
+        findings = {
+            item["event_id"]: item
+>           for item in load_report()["findings"]
+                        ^^^^^^^^^^^^^
+        }
+
+/tests/test_outputs.py:126: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def load_report() -> dict:
+>       assert REPORT_FILE.is_file(), f"Missing required report: {REPORT_FILE}"
+E       AssertionError: Missing required report: /app/audit_report.json
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/app/audit_report.json').is_file
+
+/tests/test_outputs.py:57: AssertionError
+_ TestTemporalAccessAudit.test_reasons_include_concrete_evidence[evt_013-sup-1003] _
+
+self = <test_outputs.TestTemporalAccessAudit object at 0xffffa738ac90>
+event_id = 'evt_013', required = 'sup-1003'
+
+    @pytest.mark.parametrize(
+        ("event_id", "required"),
+        [
+            ("evt_005", "sup-1002"),
+            ("evt_007", "disabled"),
+            ("evt_012", "ownership"),
+            ("evt_013", "sup-1003"),
+            ("evt_015", "admin"),
+            ("evt_020", "disabled"),
+        ],
+    )
+    def test_reasons_include_concrete_evidence(self, event_id, required):
+        findings = {
+            item["event_id"]: item
+>           for item in load_report()["findings"]
+                        ^^^^^^^^^^^^^
+        }
+
+/tests/test_outputs.py:126: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def load_report() -> dict:
+>       assert REPORT_FILE.is_file(), f"Missing required report: {REPORT_FILE}"
+E       AssertionError: Missing required report: /app/audit_report.json
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/app/audit_report.json').is_file
+
+/tests/test_outputs.py:57: AssertionError
+_ TestTemporalAccessAudit.test_reasons_include_concrete_evidence[evt_015-admin] _
+
+self = <test_outputs.TestTemporalAccessAudit object at 0xffffa738add0>
+event_id = 'evt_015', required = 'admin'
+
+    @pytest.mark.parametrize(
+        ("event_id", "required"),
+        [
+            ("evt_005", "sup-1002"),
+            ("evt_007", "disabled"),
+            ("evt_012", "ownership"),
+            ("evt_013", "sup-1003"),
+            ("evt_015", "admin"),
+            ("evt_020", "disabled"),
+        ],
+    )
+    def test_reasons_include_concrete_evidence(self, event_id, required):
+        findings = {
+            item["event_id"]: item
+>           for item in load_report()["findings"]
+                        ^^^^^^^^^^^^^
+        }
+
+/tests/test_outputs.py:126: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def load_report() -> dict:
+>       assert REPORT_FILE.is_file(), f"Missing required report: {REPORT_FILE}"
+E       AssertionError: Missing required report: /app/audit_report.json
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/app/audit_report.json').is_file
+
+/tests/test_outputs.py:57: AssertionError
+_ TestTemporalAccessAudit.test_reasons_include_concrete_evidence[evt_020-disabled] _
+
+self = <test_outputs.TestTemporalAccessAudit object at 0xffffa738b690>
+event_id = 'evt_020', required = 'disabled'
+
+    @pytest.mark.parametrize(
+        ("event_id", "required"),
+        [
+            ("evt_005", "sup-1002"),
+            ("evt_007", "disabled"),
+            ("evt_012", "ownership"),
+            ("evt_013", "sup-1003"),
+            ("evt_015", "admin"),
+            ("evt_020", "disabled"),
+        ],
+    )
+    def test_reasons_include_concrete_evidence(self, event_id, required):
+        findings = {
+            item["event_id"]: item
+>           for item in load_report()["findings"]
+                        ^^^^^^^^^^^^^
+        }
+
+/tests/test_outputs.py:126: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def load_report() -> dict:
+>       assert REPORT_FILE.is_file(), f"Missing required report: {REPORT_FILE}"
+E       AssertionError: Missing required report: /app/audit_report.json
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/app/audit_report.json').is_file
+
+/tests/test_outputs.py:57: AssertionError
+________________ TestTemporalAccessAudit.test_patch_assessment _________________
+
+self = <test_outputs.TestTemporalAccessAudit object at 0xffffa738b410>
+
+    def test_patch_assessment(self):
+>       assessment = load_report()["patch_assessment"]
+                     ^^^^^^^^^^^^^
+
+/tests/test_outputs.py:131: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def load_report() -> dict:
+>       assert REPORT_FILE.is_file(), f"Missing required report: {REPORT_FILE}"
+E       AssertionError: Missing required report: /app/audit_report.json
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/app/audit_report.json').is_file
+
+/tests/test_outputs.py:57: AssertionError
+________________ TestTemporalAccessAudit.test_evidence_sources _________________
+
+self = <test_outputs.TestTemporalAccessAudit object at 0xffffa738b950>
+
+    def test_evidence_sources(self):
+>       sources = load_report()["evidence_sources"]
+                  ^^^^^^^^^^^^^
+
+/tests/test_outputs.py:139: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def load_report() -> dict:
+>       assert REPORT_FILE.is_file(), f"Missing required report: {REPORT_FILE}"
+E       AssertionError: Missing required report: /app/audit_report.json
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/app/audit_report.json').is_file
+
+/tests/test_outputs.py:57: AssertionError
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED ../tests/test_outputs.py::TestTemporalAccessAudit::test_required_evidence_files_exist
+FAILED ../tests/test_outputs.py::TestTemporalAccessAudit::test_top_level_schema_and_summary
+FAILED ../tests/test_outputs.py::TestTemporalAccessAudit::test_finding_ids_and_contents
+FAILED ../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_005-sup-1002]
+FAILED ../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_007-disabled]
+FAILED ../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_012-ownership]
+FAILED ../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_013-sup-1003]
+FAILED ../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_015-admin]
+FAILED ../tests/test_outputs.py::TestTemporalAccessAudit::test_reasons_include_concrete_evidence[evt_020-disabled]
+FAILED ../tests/test_outputs.py::TestTemporalAccessAudit::test_patch_assessment
+FAILED ../tests/test_outputs.py::TestTemporalAccessAudit::test_evidence_sources
+========================= 10 failed, 1 passed in 0.03s =========================

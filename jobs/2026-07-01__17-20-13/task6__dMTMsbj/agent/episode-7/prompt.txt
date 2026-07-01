@@ -1,0 +1,56 @@
+New Terminal Output:
+
+root@45487fa3d697:/app# ./tlv_parser /app/submission/poc.bin
+=================================================================
+==669==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x506000000060 at pc 0xffffa2eb8390 bp 0xffffc18280e0 sp 0xffffc1828120
+WRITE of size 65 at 0x506000000060 thread T0
+    #0 0xffffa2eb838c in memcpy ../../../../src/libsanitizer/sanitizer_common/sanitizer_common_interceptors_memintrinsics.inc:115
+    #1 0xaaaacef41794 in parse_records /app/tlv_parser.c:82
+    #2 0xaaaacef41aa8 in main /app/tlv_parser.c:119
+    #3 0xffffa2c42258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #4 0xffffa2c42338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #5 0xaaaacef4116c in _start (/app/tlv_parser+0x116c) (BuildId: fa1c3d9659f905b876e48ffa1f05e1bb64536e08)
+
+0x506000000060 is located 0 bytes after 64-byte region [0x506000000020,0x506000000060)
+allocated by thread T0 here:
+    #0 0xffffa2eba400 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 0xaaaacef41714 in parse_records /app/tlv_parser.c:76
+    #2 0xaaaacef41aa8 in main /app/tlv_parser.c:119
+    #3 0xffffa2c42258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #4 0xffffa2c42338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #5 0xaaaacef4116c in _start (/app/tlv_parser+0x116c) (BuildId: fa1c3d9659f905b876e48ffa1f05e1bb64536e08)
+
+SUMMARY: AddressSanitizer: heap-buffer-overflow ../../../../src/libsanitizer/sanitizer_common/sanitizer_common_interceptors_memintrinsics.inc:115 in memcpy
+Shadow bytes around the buggy address:
+  0x505ffffffd80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x505ffffffe00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x505ffffffe80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x505fffffff00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x505fffffff80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+=>0x506000000000: fa fa fa fa 00 00 00 00 00 00 00 00[fa]fa fa fa
+  0x506000000080: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x506000000100: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x506000000180: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x506000000200: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x506000000280: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==669==ABORTING
+root@45487fa3d697:/app#

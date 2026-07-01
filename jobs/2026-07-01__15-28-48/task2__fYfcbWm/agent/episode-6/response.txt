@@ -1,0 +1,10 @@
+{
+  "analysis": "Let's review the requirements carefully:\n\n- Modify only non-test source files.\n- Do not modify anything under /tests.\n- Do not remove, rename, or disable generate_preview.\n- Valid external HTTP and HTTPS URLs in the fixture must still return previews.\n- Unknown external URLs must preserve the existing PreviewFetchError behavior.\n- Reject localhost, loopback, private network, link-local, and cloud metadata addresses.\n- Reject non-HTTP/HTTPS schemes such as file:// and ftp://.\n- Reject URL tricks such as https://example.com@127.0.0.1/admin.\n- The contents INTERNAL_METADATA_TOKEN=do_not_leak must never be returned in any preview.\n- The fix should be minimal and focused.\n\nWait, let's understand how a typical SSRF validator works. Let's look at `url_validator.py` and implement our logic there.\n\nLet's analyze what needs to be rejected:\n1. Non-HTTP/HTTPS schemes (e.g., file://, ftp://, etc.). Only `http://` and `https://` should be allowed (case-insensitively, though we should be careful about how python's `urllib.parse` handles it).\n2. URL tricks like `https://example.com@127.0.0.1/admin` - wait, in python, `urllib.parse.urlparse('https://example.com@127.0.0.1/admin')` will parse:\n   - netloc = `example.com@127.0.0.1`\n   - hostname = `127.0.0.1`\n   - username = `example.com`\n   Let's check how python's `urllib.parse` handles various URLs. Let's run a quick python command to inspect its parsing behavior.",
+  "plan": "I will run a python one-liner to inspect the behavior of `urllib.parse.urlparse` on various URL tricks.",
+  "commands": [
+    {
+      "keystrokes": "python3 -c \"from urllib.parse import urlparse; print(urlparse('https://example.com@127.0.0.1/admin'))\"\n",
+      "duration": 0.5
+    }
+  ]
+}

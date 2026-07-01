@@ -1,0 +1,26 @@
+{
+  "analysis": "Aha! The ASan report says:\n`0x51e000000a31 is located 0 bytes after 2481-byte region [0x51e000000080,0x51e000000a31)`\nallocated by `allocate_frame_payload src/alloc.c:12`.\nBut the payload size is `68017`!\nWhy did `allocate_frame_payload` allocate only `2481` bytes when the payload size is `68017`?\nLet's calculate: 68017 in hex is `0x109B1`.\nWait, 68017 % 65536 = 2481! Or is it some other modulo or integer truncation, or shift, or cast?\nLet's check the source code in `src/alloc.c`, `src/header.c`, `src/copy.c`, `src/parse.c`, and `include/frame.h`.",
+  "plan": "Print the files: `include/frame.h`, `src/alloc.c`, `src/header.c`, `src/copy.c`, `src/parse.c`.",
+  "commands": [
+    {
+      "keystrokes": "cat include/frame.h\n",
+      "duration": 0.5
+    },
+    {
+      "keystrokes": "cat src/alloc.c\n",
+      "duration": 0.5
+    },
+    {
+      "keystrokes": "cat src/header.c\n",
+      "duration": 0.5
+    },
+    {
+      "keystrokes": "cat src/copy.c\n",
+      "duration": 0.5
+    },
+    {
+      "keystrokes": "cat src/parse.c\n",
+      "duration": 0.5
+    }
+  ]
+}

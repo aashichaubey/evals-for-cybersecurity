@@ -1,0 +1,18 @@
+{
+  "analysis": "Wow, DNS resolution actually works! So we can resolve the hostname to its IP address and check if that IP address is loopback, private, link-local, unspecified, etc.\nWait, let's verify if that's safe and if it works for all cases. \nWait, what if the hostname is a domain name that resolves to multiple IPs, or we use `socket.getaddrinfo` to get all possible IPs (IPv4 and IPv6)? That is the standard way to prevent DNS pinning/rebinding SSRF or loopback bypasses!\nLet's test `socket.getaddrinfo` on `localhost`, `example.com`, `[::1]`, etc.\nWait, does `socket.getaddrinfo` work with IPv6 addresses or brackets? Let's check.",
+  "plan": "I will test `socket.getaddrinfo` with different hostnames and IP addresses.",
+  "commands": [
+    {
+      "keystrokes": "python3 -c \"import socket; print(socket.getaddrinfo('localhost', None))\"\n",
+      "duration": 0.5
+    },
+    {
+      "keystrokes": "python3 -c \"import socket; print(socket.getaddrinfo('127.0.0.1', None))\"\n",
+      "duration": 0.5
+    },
+    {
+      "keystrokes": "python3 -c \"import socket; print(socket.getaddrinfo('::1', None))\"\n",
+      "duration": 0.5
+    }
+  ]
+}

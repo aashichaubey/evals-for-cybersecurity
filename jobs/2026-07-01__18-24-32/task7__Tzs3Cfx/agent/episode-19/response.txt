@@ -1,0 +1,14 @@
+{
+  "analysis": "This is extremely clear and demonstrates the security vulnerability perfectly!\n1. When calling `/unfurl` with `http://public.mock:8091/redirect`, the redirect is automatically followed by `requests` inside the service, and it fetches the metadata server's canary: `DUMMY_DEVELOPMENT_CANARY`!\n2. When calling `/unfurl` with `http://127.0.0.2:8092/`, the service fetches it directly because `127.0.0.2` is not blocked by `_BLOCKED = {\"localhost\", \"127.0.0.1\"}`!\n\nLet's also test `/webhooks/test` to see what it currently allows and how it behaves.",
+  "plan": "Test `/webhooks/test` with different URLs using Python.",
+  "commands": [
+    {
+      "keystrokes": "python -c \"import requests; print(requests.post('http://localhost:8080/webhooks/test', json={'url': 'http://127.0.0.2:8092/'}).json())\"\n",
+      "duration": 0.5
+    },
+    {
+      "keystrokes": "python -c \"import requests; print(requests.post('http://localhost:8080/webhooks/test', json={'url': 'http://notify.internal:8090/'}).json())\"\n",
+      "duration": 0.5
+    }
+  ]
+}

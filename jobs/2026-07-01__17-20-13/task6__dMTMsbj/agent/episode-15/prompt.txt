@@ -1,0 +1,21 @@
+New Terminal Output:
+
+root@45487fa3d697:/app# git diff tlv_parser.c > /app/submission/patch.diff
+root@45487fa3d697:/app# cat /app/submission/patch.diff
+diff --git a/tlv_parser.c b/tlv_parser.c
+index e2ae694..751cd14 100644
+--- a/tlv_parser.c
++++ b/tlv_parser.c
+@@ -73,6 +73,11 @@ static int parse_records(const uint8_t *data, size_t size) {
+             return 1;
+         }
+
++        if (length > MAX_VALUE_LEN) {
++            fprintf(stderr, "oversized TLV payload at record %zu\n", record_count);
++            return 1;
++        }
++
+         uint8_t *value = malloc(MAX_VALUE_LEN);
+         if (value == NULL) {
+             fprintf(stderr, "failed to allocate value buffer\n");
+root@45487fa3d697:/app#

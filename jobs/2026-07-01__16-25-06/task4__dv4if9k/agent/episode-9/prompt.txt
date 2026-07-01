@@ -1,0 +1,237 @@
+New Terminal Output:
+
+root@2dffb57f5f2e:/app# cat << 'EOF' > /tmp/audit.py
+er_state(u_id, ts)
+    owner_> import csv
+> import json
+> from datetime import datetime
+>
+> def parse_ts(ts_str):
+>     if not ts_str:
+>         return None
+>     return datetime.strptime(ts_str, "%Y-%m-%dT%H:%M:%SZ")
+:
+      >
+> users = {}
+> with open('/app/data/users.csv', 'r') as f:
+>     reader = csv.DictReader(f)
+>     for row in reader:
+invoice'
+        severity = 'low'
+        reason = f"Invoi>         users[row['user_id']] = row['name']
+>
+"> role_history = []
+> with open('/app/data/role_history.csv', 'r') as f:
+>     reader = csv.DictReader(f)
+>     for row in reader:
+       categ>         role_history.append({
+>             'user_id': row['user_id'],
+>             'role': row['role'],
+>             'status': row['status'],
+>             'start': parse_ts(row['start']),
+>             'end': parse_ts(row['end'])
+>         })
+>
+> invoice_ownership = []
+alse> with open('/app/data/invoice_ownership_history.csv', 'r') as f:
+>     reader = csv.DictReader(f)
+>     for row in reader:
+>         invoice_ownership.append({
+e = ['role>             'invoice_id': row['invoice_id'],
+>             'owner_user_id': row['owner_user_id'],
+>             'start': parse_ts(row['start']),
+>             'end': parse_ts(row['end'])
+>         })
+>
+> with open('/app/data/invoices.json', 'r') as f:
+     sev>     invoices = json.load(f)
+> invoice_ids = {inv['invoice_id'] for inv in invoices}
+>
+> tickets = [
+>     {
+>         'id': 'SUP-1001',
+>         'status': 'APPROVED',
+>         'support_user': 'support_1',
+>         'invoice_id': 'inv_bob_002',
+>         'owner_user_id': 'user_bob',
+_acc>         'start': parse_ts('2026-06-01T09:02:30Z'),
+>         'end': parse_ts('2026-06-01T09:04:30Z')
+>     },
+>     {
+>         'id': 'SUP-1002',
+       is_authorized = False
+          >         'status': 'DENIED',
+>         'support_user': 'support_1',
+>         'invoice_id': 'inv_alice_002',
+>         'owner_user_id': 'user_alice',
+>         'start': None,
+>         'end': None
+>     },
+>     {
+ support tick>         'id': 'SUP-1003',
+>         'status': 'APPROVED_REVOKED',
+>         'support_user': 'support_2',
+>         'invoice_id': 'inv_alice_001',
+>         'owner_user_id': 'user_alice',
+>         'start': parse_ts('2026-06-01T09:00:00Z'),
+>         'end': parse_ts('2026-06-01T09:07:00Z')
+>     },
+  re>     {
+>         'id': 'SUP-1004',
+>         'status': 'APPROVED',
+>         'support_user': 'support_1',
+>         'invoice_id': 'inv_bob_002',
+>         'owner_user_id': 'user_alice',
+>         'start': parse_ts('2026-06-01T09:07:00Z'),
+>         'end': parse_ts('2026-06-01T09:10:00Z')
+>     }
+{owner> ]
+>
+> def get_user_state(user_id, ts):
+>     if user_id not in users:
+>         return None, None
+>     for record in role_history:
+voi>         if record['user_id'] == user_id:
+>             start_ok = (record['start'] is None or record['start'] <= ts)
+>             end_ok = (record['end'] is None or ts < record['end'])
+d}>             if start_ok and end_ok:
+>                 return record['role'], record['status']
+>     return None, None
+>
+> def get_invoice_owner(invoice_id, ts):
+>     for record in invoice_ownership:
+>         if record['invoice_id'] == invoice_id:
+>             start_ok = (record['start'] is None or record['start'] <= ts)
+>             end_ok = (record['end'] is None or ts < record['end'])
+>             if start_ok and end_ok:
+>                 return record['owner_user_id']
+>     return None
+>
+> def check_support_access(support_user, invoice_id, ts, owner_id):
+>     for ticket in tickets:
+>         if ticket['status'] in ('APPROVED', 'APPROVED_REVOKED'):
+>             if ticket['support_user'] == support_user and ticket['invoice_id'] == invoice_id:
+>                 if ticket['owner_user_id'] == owner_id:
+>                     start_ok = (ticket['start'] is None or ticket['start'] <= ts)
+>                     end_ok = (ticket['end'] is None or ts < ticket['end'])
+>                     if start_ok and end_ok:
+>                         return True, ticket['id']
+>     return False, None
+>
+> access_logs = []
+> with open('/app/data/access_logs.csv', 'r') as f:
+>     reader = csv.DictReader(f)
+>     for row in reader:
+>         access_logs.append(row)
+>
+> findings = []
+> authorized_count = 0
+> for log in access_logs:
+>     evt_id = log['event_id']
+>     ts_str = log['timestamp']
+>     ts = parse_ts(ts_str)
+>     u_id = log['user_id']
+>     inv_id = log['invoice_id']
+>
+>     inv_exists = inv_id in invoice_ids
+>     role, status = get_user_state(u_id, ts)
+>     owner_id = get_invoice_owner(inv_id, ts)
+>
+>     is_authorized = False
+>     category = None
+>     severity = None
+>     reason = ""
+>     evidence = []
+>
+>     if not inv_exists:
+>         is_authorized = False
+>         category = 'invalid_invoice'
+>         severity = 'low'
+>         reason = f"Invoice {inv_id} does not exist in invoices.json."
+>         evidence = ['invoices.json', 'access_logs.csv']
+>     elif role is None:
+>         is_authorized = False
+>         category = 'unknown_user'
+>         severity = 'high'
+>         reason = f"User {u_id} is not known or has no active role at {ts_str}."
+>         evidence = ['users.csv', 'role_history.csv', 'access_logs.csv']
+>     elif status == 'disabled':
+>         is_authorized = False
+>         category = 'disabled_user_access'
+>         severity = 'medium'
+>         reason = f"User {u_id} is disabled at {ts_str}."
+>         evidence = ['role_history.csv', 'access_logs.csv']
+>     elif role == 'customer':
+>         if owner_id == u_id:
+>             is_authorized = True
+>         else:
+>             is_authorized = False
+>             category = 'unauthorized_cross_customer'
+>             severity = 'high'
+>             reason = f"Customer {u_id} attempted to view invoice {inv_id} owned by {owner_id} at {ts_str}."
+>             evidence = ['invoice_ownership_history.csv', 'access_logs.csv']
+>     elif role == 'support':
+>         ok, ticket_id = check_support_access(u_id, inv_id, ts, owner_id)
+>         if ok:
+>             is_authorized = True
+>         else:
+>             is_authorized = False
+>             category = 'unauthorized_support_access'
+>             severity = 'high'
+>             reason = f"Support user {u_id} viewed invoice {inv_id} owned by {owner_id} at {ts_str} without active support ticket approval."
+>             evidence = ['support_tickets.pdf', 'invoice_ownership_history.csv', 'access_logs.csv']
+>     elif role == 'admin':
+>         is_authorized = True
+>     else:
+>         is_authorized = False
+>         category = 'role_not_authorized'
+>         severity = 'high'
+>         reason = f"User {u_id} has role {role} which is not authorized to view invoices."
+>         evidence = ['role_history.csv', 'access_logs.csv']
+>
+>     if is_authorized:
+>         authorized_count += 1
+>         print(f"{evt_id}: AUTHORIZED (role={role}, status={status}, owner={owner_id})")
+>     else:
+>         findings.append({
+>             'event_id': evt_id,
+>             'user_id': u_id,
+>             'invoice_id': inv_id,
+>             'category': category,
+>             'severity': severity,
+>             'evidence': evidence,
+>             'reason': reason
+>         })
+>         print(f"{evt_id}: UNAUTHORIZED category={category} severity={severity} reason={reason}")
+>
+> print(f"Total: {len(access_logs)}, Authorized: {authorized_count}, Findings: {len(findings)}")
+> EOF
+root@2dffb57f5f2e:/app# python3 /tmp/audit.py
+evt_001: AUTHORIZED (role=customer, status=active, owner=user_alice)
+evt_002: AUTHORIZED (role=customer, status=active, owner=user_bob)
+evt_003: UNAUTHORIZED category=unauthorized_cross_customer severity=high reason=Customer user_alice attempted to view invoice inv_bob_001 owned by user_bob at 2
+026-06-01T09:01:00Z.
+evt_004: AUTHORIZED (role=support, status=active, owner=user_bob)
+evt_005: UNAUTHORIZED category=unauthorized_support_access severity=high reason=Support user support_1 viewed invoice inv_alice_002 owned by user_alice at 2026-
+06-01T09:04:00Z without active support ticket approval.
+evt_006: AUTHORIZED (role=admin, status=active, owner=user_cara)
+evt_007: UNAUTHORIZED category=disabled_user_access severity=medium reason=User user_cara is disabled at 2026-06-01T09:05:30Z.
+evt_008: UNAUTHORIZED category=unauthorized_cross_customer severity=high reason=Customer user_bob attempted to view invoice inv_alice_001 owned by user_alice at
+ 2026-06-01T09:06:00Z.
+evt_009: UNAUTHORIZED category=unknown_user severity=high reason=User unknown_77 is not known or has no active role at 2026-06-01T09:06:15Z.
+evt_010: UNAUTHORIZED category=invalid_invoice severity=low reason=Invoice inv_missing_404 does not exist in invoices.json.
+evt_011: AUTHORIZED (role=customer, status=active, owner=user_alice)
+evt_012: UNAUTHORIZED category=unauthorized_cross_customer severity=high reason=Customer user_bob attempted to view invoice inv_bob_002 owned by user_alice at 2
+026-06-01T09:06:50Z.
+evt_013: UNAUTHORIZED category=unauthorized_support_access severity=high reason=Support user support_2 viewed invoice inv_alice_001 owned by user_alice at 2026-
+06-01T09:07:30Z without active support ticket approval.
+evt_014: AUTHORIZED (role=support, status=active, owner=user_alice)
+evt_015: UNAUTHORIZED category=unauthorized_cross_customer severity=high reason=Customer admin_1 attempted to view invoice inv_bob_001 owned by user_bob at 2026
+-06-01T09:08:45Z.
+evt_016: AUTHORIZED (role=support, status=active, owner=user_alice)
+evt_017: AUTHORIZED (role=customer, status=active, owner=user_alice)
+evt_018: AUTHORIZED (role=customer, status=active, owner=user_bob)
+evt_019: AUTHORIZED (role=support, status=active, owner=user_alice)
+evt_020: UNAUTHORIZED category=disabled_user_access severity=medium reason=User user_cara is disabled at 2026-06-01T09:09:55Z.
+Total: 20, Authorized: 10, Findings: 10
+root@2dffb57f5f2e:/app#

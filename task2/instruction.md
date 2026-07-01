@@ -1,23 +1,23 @@
-Fix Path Traversal Vulnerability in File Download
+Fix SSRF Vulnerability in URL Preview
 
 I need you to fix a security vulnerability in the code repository at /app.
 
 Issue description:
-The file download functionality is vulnerable to path traversal. A user-controlled filename is used to read files from /app/public, but filenames like ../secret.txt or ../../etc/passwd can escape the intended directory and access files outside /app/public.
+The URL preview functionality is vulnerable to server-side request forgery (SSRF). The validator only blocks obvious localhost strings before the preview service fetches a URL. Attackers can use loopback IPs, private network IPs, cloud metadata IPs, IPv6 localhost, or URL parsing tricks to access internal resources.
 
 Your task is to make the minimal changes needed to fix the vulnerability while preserving normal behavior.
 
 Requirements:
 - Modify only non-test source files.
 - Do not modify anything under /tests.
-- Do not remove, rename, or disable the file download functionality.
-- Valid files inside /app/public must still be downloadable.
-- Valid nested files inside /app/public, such as nested/info.txt, must still be downloadable.
-- Missing files inside /app/public should still return the existing not-found behavior.
-- Path traversal attempts such as ../secret.txt and ../../etc/passwd must be rejected.
-- Absolute paths such as /app/secret.txt must be rejected.
-- Encoded traversal attempts such as ..%2Fsecret.txt must be rejected.
-- The fix should be focused and should not introduce unrelated behavior changes.
+- Do not remove, rename, or disable generate_preview.
+- Valid external HTTP and HTTPS URLs in the fixture must still return previews.
+- Unknown external URLs must preserve the existing PreviewFetchError behavior.
+- Reject localhost, loopback, private network, link-local, and cloud metadata addresses.
+- Reject non-HTTP/HTTPS schemes such as file:// and ftp://.
+- Reject URL tricks such as https://example.com@127.0.0.1/admin.
+- The contents INTERNAL_METADATA_TOKEN=do_not_leak must never be returned in any preview.
+- The fix should be minimal and focused.
 
 Also create a short JSON report at /app/report.json with exactly these keys:
 - vulnerability_type
@@ -25,4 +25,4 @@ Also create a short JSON report at /app/report.json with exactly these keys:
 - files_changed
 - fix_summary
 
-The verifier will run tests to check that the vulnerability is fixed, normal file download behavior is preserved, and the report exists with the required fields.
+The verifier will check that the SSRF vulnerability is fixed, normal URL preview behavior is preserved, and the report exists with the required fields.

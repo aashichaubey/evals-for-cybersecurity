@@ -1,0 +1,56 @@
+New Terminal Output:
+
+root@4a94c781054b:/app# cat README.md
+# libframe
+
+`libframe` parses a single binary frame using either a whole-file or stream-style CLI
+entry point.
+
+Frame layout:
+
+- `FRM1` magic, four bytes;
+- unsigned 32-bit little-endian payload length;
+- unsigned 8-bit label length;
+- label bytes;
+- payload bytes.
+
+Payloads up to and including `131071` bytes are valid.
+
+Build and run:
+
+```sh
+make
+./libframe parse example.frm
+./libframe stream example.frm
+```
+
+Generate a frame:
+
+```sh
+python tools/make_frame.py example.frm demo 100 0x41
+```
+
+The public fuzz corpus contains a reproducible sanitizer crash.
+root@4a94c781054b:/app# cat Makefile
+CC := gcc
+CFLAGS := -std=c11 -Wall -Wextra -Werror -g -O0 -fsanitize=address -fno-omit-frame-pointer
+CPPFLAGS := -Iinclude
+
+SOURCES := \
+        src/header.c \
+        src/alloc.c \
+        src/copy.c \
+        src/parse.c \
+        src/stream.c \
+        src/main.c
+
+.PHONY: all clean
+
+all: libframe
+
+libframe: $(SOURCES) include/frame.h
+        $(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $(SOURCES)
+
+clean:
+        rm -f libframe
+root@4a94c781054b:/app#

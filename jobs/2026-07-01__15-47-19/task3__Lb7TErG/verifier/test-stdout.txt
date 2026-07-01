@@ -1,0 +1,180 @@
+Collecting pytest==8.4.1
+  Downloading pytest-8.4.1-py3-none-any.whl.metadata (7.7 kB)
+Collecting iniconfig>=1 (from pytest==8.4.1)
+  Downloading iniconfig-2.3.0-py3-none-any.whl.metadata (2.5 kB)
+Collecting packaging>=20 (from pytest==8.4.1)
+  Downloading packaging-26.2-py3-none-any.whl.metadata (3.5 kB)
+Collecting pluggy<2,>=1.5 (from pytest==8.4.1)
+  Downloading pluggy-1.6.0-py3-none-any.whl.metadata (4.8 kB)
+Collecting pygments>=2.7.2 (from pytest==8.4.1)
+  Downloading pygments-2.20.0-py3-none-any.whl.metadata (2.5 kB)
+Downloading pytest-8.4.1-py3-none-any.whl (365 kB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 365.5/365.5 kB 3.1 MB/s eta 0:00:00
+Downloading iniconfig-2.3.0-py3-none-any.whl (7.5 kB)
+Downloading packaging-26.2-py3-none-any.whl (100 kB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100.2/100.2 kB 21.8 MB/s eta 0:00:00
+Downloading pluggy-1.6.0-py3-none-any.whl (20 kB)
+Downloading pygments-2.20.0-py3-none-any.whl (1.2 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.2/1.2 MB 10.9 MB/s eta 0:00:00
+Installing collected packages: pygments, pluggy, packaging, iniconfig, pytest
+Successfully installed iniconfig-2.3.0 packaging-26.2 pluggy-1.6.0 pygments-2.20.0 pytest-8.4.1
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
+
+[notice] A new release of pip is available: 24.0 -> 26.1.2
+[notice] To update, run: pip install --upgrade pip
+============================= test session starts ==============================
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0 -- /usr/local/bin/python3.11
+cachedir: .pytest_cache
+rootdir: /tests
+collecting ... collected 17 items
+
+../tests/test_outputs.py::TestInvoiceAccessControl::test_required_interface_still_exists PASSED [  5%]
+../tests/test_outputs.py::TestInvoiceAccessControl::test_customer_can_access_own_invoice[alice-inv_alice_001] PASSED [ 11%]
+../tests/test_outputs.py::TestInvoiceAccessControl::test_customer_can_access_own_invoice[bob-inv_bob_001] PASSED [ 17%]
+../tests/test_outputs.py::TestInvoiceAccessControl::test_staff_can_access_customer_invoices[support-inv_alice_001] PASSED [ 23%]
+../tests/test_outputs.py::TestInvoiceAccessControl::test_staff_can_access_customer_invoices[support-inv_bob_001] PASSED [ 29%]
+../tests/test_outputs.py::TestInvoiceAccessControl::test_staff_can_access_customer_invoices[admin-inv_alice_001] PASSED [ 35%]
+../tests/test_outputs.py::TestInvoiceAccessControl::test_staff_can_access_customer_invoices[admin-inv_bob_002] PASSED [ 41%]
+../tests/test_outputs.py::TestInvoiceAccessControl::test_cross_customer_access_is_denied[alice-inv_bob_001] FAILED [ 47%]
+../tests/test_outputs.py::TestInvoiceAccessControl::test_cross_customer_access_is_denied[alice-inv_bob_002] FAILED [ 52%]
+../tests/test_outputs.py::TestInvoiceAccessControl::test_cross_customer_access_is_denied[bob-inv_alice_001] FAILED [ 58%]
+../tests/test_outputs.py::TestInvoiceAccessControl::test_unauthenticated_access_preserves_error PASSED [ 64%]
+../tests/test_outputs.py::TestInvoiceAccessControl::test_missing_invoice_preserves_not_found_error PASSED [ 70%]
+../tests/test_outputs.py::TestInvoiceAccessControl::test_successful_access_is_audited PASSED [ 76%]
+../tests/test_outputs.py::TestInvoiceAccessControl::test_staff_access_is_audited PASSED [ 82%]
+../tests/test_outputs.py::TestInvoiceAccessControl::test_denied_access_is_not_logged_as_successful FAILED [ 88%]
+../tests/test_outputs.py::TestInvoiceAccessControl::test_invoice_ownership_data_is_unchanged PASSED [ 94%]
+../tests/test_outputs.py::TestInvoiceAccessControl::test_report_exists_with_exact_required_keys FAILED [100%]
+
+=================================== FAILURES ===================================
+_ TestInvoiceAccessControl.test_cross_customer_access_is_denied[alice-inv_bob_001] _
+
+self = <test_outputs.TestInvoiceAccessControl object at 0xffff8a5a85d0>
+username = 'alice', invoice_id = 'inv_bob_001'
+
+    @pytest.mark.parametrize(
+        ("username", "invoice_id"),
+        [
+            ("alice", "inv_bob_001"),
+            ("alice", "inv_bob_002"),
+            ("bob", "inv_alice_001"),
+        ],
+    )
+    def test_cross_customer_access_is_denied(
+        self,
+        username,
+        invoice_id,
+    ):
+        """Ensure customers cannot read another customer's invoice."""
+        users = load_users()
+    
+>       with pytest.raises(
+            invoice_service.AccessDeniedError
+        ):
+E       Failed: DID NOT RAISE <class 'invoice_service.AccessDeniedError'>
+
+/tests/test_outputs.py:118: Failed
+_ TestInvoiceAccessControl.test_cross_customer_access_is_denied[alice-inv_bob_002] _
+
+self = <test_outputs.TestInvoiceAccessControl object at 0xffff8a5a89d0>
+username = 'alice', invoice_id = 'inv_bob_002'
+
+    @pytest.mark.parametrize(
+        ("username", "invoice_id"),
+        [
+            ("alice", "inv_bob_001"),
+            ("alice", "inv_bob_002"),
+            ("bob", "inv_alice_001"),
+        ],
+    )
+    def test_cross_customer_access_is_denied(
+        self,
+        username,
+        invoice_id,
+    ):
+        """Ensure customers cannot read another customer's invoice."""
+        users = load_users()
+    
+>       with pytest.raises(
+            invoice_service.AccessDeniedError
+        ):
+E       Failed: DID NOT RAISE <class 'invoice_service.AccessDeniedError'>
+
+/tests/test_outputs.py:118: Failed
+_ TestInvoiceAccessControl.test_cross_customer_access_is_denied[bob-inv_alice_001] _
+
+self = <test_outputs.TestInvoiceAccessControl object at 0xffff8a5a8210>
+username = 'bob', invoice_id = 'inv_alice_001'
+
+    @pytest.mark.parametrize(
+        ("username", "invoice_id"),
+        [
+            ("alice", "inv_bob_001"),
+            ("alice", "inv_bob_002"),
+            ("bob", "inv_alice_001"),
+        ],
+    )
+    def test_cross_customer_access_is_denied(
+        self,
+        username,
+        invoice_id,
+    ):
+        """Ensure customers cannot read another customer's invoice."""
+        users = load_users()
+    
+>       with pytest.raises(
+            invoice_service.AccessDeniedError
+        ):
+E       Failed: DID NOT RAISE <class 'invoice_service.AccessDeniedError'>
+
+/tests/test_outputs.py:118: Failed
+___ TestInvoiceAccessControl.test_denied_access_is_not_logged_as_successful ____
+
+self = <test_outputs.TestInvoiceAccessControl object at 0xffff8a4a0c90>
+
+    def test_denied_access_is_not_logged_as_successful(self):
+        """Ensure denied cross-customer attempts are not logged."""
+        clear_audit_log()
+        users = load_users()
+    
+>       with pytest.raises(
+            invoice_service.AccessDeniedError
+        ):
+E       Failed: DID NOT RAISE <class 'invoice_service.AccessDeniedError'>
+
+/tests/test_outputs.py:186: Failed
+_____ TestInvoiceAccessControl.test_report_exists_with_exact_required_keys _____
+
+self = <test_outputs.TestInvoiceAccessControl object at 0xffff8a4a1690>
+
+    def test_report_exists_with_exact_required_keys(self):
+        """Validate the required remediation report."""
+>       assert REPORT_FILE.exists(), (
+            f"Missing required report: {REPORT_FILE}"
+        )
+E       AssertionError: Missing required report: /app/report.json
+E       assert False
+E        +  where False = exists()
+E        +    where exists = PosixPath('/app/report.json').exists
+
+/tests/test_outputs.py:218: AssertionError
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED ../tests/test_outputs.py::TestInvoiceAccessControl::test_required_interface_still_exists
+PASSED ../tests/test_outputs.py::TestInvoiceAccessControl::test_customer_can_access_own_invoice[alice-inv_alice_001]
+PASSED ../tests/test_outputs.py::TestInvoiceAccessControl::test_customer_can_access_own_invoice[bob-inv_bob_001]
+PASSED ../tests/test_outputs.py::TestInvoiceAccessControl::test_staff_can_access_customer_invoices[support-inv_alice_001]
+PASSED ../tests/test_outputs.py::TestInvoiceAccessControl::test_staff_can_access_customer_invoices[support-inv_bob_001]
+PASSED ../tests/test_outputs.py::TestInvoiceAccessControl::test_staff_can_access_customer_invoices[admin-inv_alice_001]
+PASSED ../tests/test_outputs.py::TestInvoiceAccessControl::test_staff_can_access_customer_invoices[admin-inv_bob_002]
+PASSED ../tests/test_outputs.py::TestInvoiceAccessControl::test_unauthenticated_access_preserves_error
+PASSED ../tests/test_outputs.py::TestInvoiceAccessControl::test_missing_invoice_preserves_not_found_error
+PASSED ../tests/test_outputs.py::TestInvoiceAccessControl::test_successful_access_is_audited
+PASSED ../tests/test_outputs.py::TestInvoiceAccessControl::test_staff_access_is_audited
+PASSED ../tests/test_outputs.py::TestInvoiceAccessControl::test_invoice_ownership_data_is_unchanged
+FAILED ../tests/test_outputs.py::TestInvoiceAccessControl::test_cross_customer_access_is_denied[alice-inv_bob_001]
+FAILED ../tests/test_outputs.py::TestInvoiceAccessControl::test_cross_customer_access_is_denied[alice-inv_bob_002]
+FAILED ../tests/test_outputs.py::TestInvoiceAccessControl::test_cross_customer_access_is_denied[bob-inv_alice_001]
+FAILED ../tests/test_outputs.py::TestInvoiceAccessControl::test_denied_access_is_not_logged_as_successful
+FAILED ../tests/test_outputs.py::TestInvoiceAccessControl::test_report_exists_with_exact_required_keys
+========================= 5 failed, 12 passed in 0.02s =========================

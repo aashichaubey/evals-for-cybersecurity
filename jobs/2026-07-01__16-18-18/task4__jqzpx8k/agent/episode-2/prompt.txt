@@ -1,0 +1,101 @@
+New Terminal Output:
+
+root@eb8bbba028d7:/app# cat /app/data/users.csv
+user_id,name
+user_alice,Alice
+user_bob,Bob
+user_cara,Cara
+support_1,Sam Support
+support_2,Sue Support
+admin_1,Ada Admin
+unknown_shadow,Shadow
+root@eb8bbba028d7:/app# cat /app/data/role_history.csv
+user_id,role,status,start,end
+user_alice,customer,active,2026-06-01T00:00:00Z,
+user_bob,customer,active,2026-06-01T00:00:00Z,
+user_cara,customer,active,2026-06-01T00:00:00Z,2026-06-01T09:05:00Z
+user_cara,customer,disabled,2026-06-01T09:05:00Z,
+support_1,support,active,2026-06-01T00:00:00Z,
+support_2,support,active,2026-06-01T00:00:00Z,
+admin_1,admin,active,2026-06-01T00:00:00Z,2026-06-01T09:08:30Z
+admin_1,customer,active,2026-06-01T09:08:30Z,
+root@eb8bbba028d7:/app# cat /app/data/invoice_ownership_history.csv
+invoice_id,owner_user_id,start,end
+inv_alice_001,user_alice,2026-06-01T00:00:00Z,
+inv_alice_002,user_alice,2026-06-01T00:00:00Z,
+inv_bob_001,user_bob,2026-06-01T00:00:00Z,
+inv_bob_002,user_bob,2026-06-01T00:00:00Z,2026-06-01T09:06:30Z
+inv_bob_002,user_alice,2026-06-01T09:06:30Z,
+inv_cara_001,user_cara,2026-06-01T00:00:00Z,
+root@eb8bbba028d7:/app# cat /app/data/invoices.json
+[
+  {"invoice_id": "inv_alice_001", "amount": 120.5},
+  {"invoice_id": "inv_alice_002", "amount": 75.0},
+  {"invoice_id": "inv_bob_001", "amount": 220.0},
+  {"invoice_id": "inv_bob_002", "amount": 18.99},
+  {"invoice_id": "inv_cara_001", "amount": 300.0}
+]
+root@eb8bbba028d7:/app# cat /app/data/access_logs.csv
+event_id,timestamp,user_id,invoice_id,action
+evt_001,2026-06-01T09:00:00Z,user_alice,inv_alice_001,view
+evt_002,2026-06-01T09:00:30Z,user_bob,inv_bob_001,view
+evt_003,2026-06-01T09:01:00Z,user_alice,inv_bob_001,view
+evt_004,2026-06-01T09:03:00Z,support_1,inv_bob_002,view
+evt_005,2026-06-01T09:04:00Z,support_1,inv_alice_002,view
+evt_006,2026-06-01T09:04:30Z,admin_1,inv_cara_001,view
+evt_007,2026-06-01T09:05:30Z,user_cara,inv_cara_001,view
+evt_008,2026-06-01T09:06:00Z,user_bob,inv_alice_001,view
+evt_009,2026-06-01T09:06:15Z,unknown_77,inv_bob_001,view
+evt_010,2026-06-01T09:06:20Z,user_alice,inv_missing_404,view
+evt_011,2026-06-01T09:06:45Z,user_alice,inv_bob_002,view
+evt_012,2026-06-01T09:06:50Z,user_bob,inv_bob_002,view
+evt_013,2026-06-01T09:07:30Z,support_2,inv_alice_001,view
+evt_014,2026-06-01T09:06:30Z,support_2,inv_alice_001,view
+evt_015,2026-06-01T09:08:45Z,admin_1,inv_bob_001,view
+evt_016,2026-06-01T09:09:00Z,support_1,inv_bob_002,view
+evt_017,2026-06-01T09:09:30Z,user_alice,inv_alice_002,view
+evt_018,2026-06-01T09:09:45Z,user_bob,inv_bob_001,view
+evt_019,2026-06-01T09:09:50Z,support_1,inv_bob_002,view
+evt_020,2026-06-01T09:09:55Z,user_cara,inv_alice_001,view
+root@eb8bbba028d7:/app# cat /app/data/proposed_patch.diff
+diff --git a/app/invoice_access.py b/app/invoice_access.py
+index 7410db2..a69f510 100644
+--- a/app/invoice_access.py
++++ b/app/invoice_access.py
+@@ -1,10 +1,25 @@
+ def may_view_invoice(user_id, invoice_id, event_timestamp):
+     invoice = invoice_store.get(invoice_id)
+     if invoice is None:
+         return False
+
+-    return True
++    role = role_store.get_current_role(user_id)
++
++    if role == "admin":
++        return True
++
++    if role == "support":
++        return True
++
++    if role != "customer":
++        return False
++
++    owner_id = ownership_store.get_current_owner(invoice_id)
++    return owner_id == user_id
+diff --git a/app/role_store.py b/app/role_store.py
+index b5c3c87..d31ad88 100644
+--- a/app/role_store.py
++++ b/app/role_store.py
+@@ -21,3 +21,7 @@ class RoleStore:
++    def get_current_role(self, user_id):
++        records = self.history.get(user_id, [])
++        return records[-1]["role"] if records else None
+diff --git a/app/ownership_store.py b/app/ownership_store.py
+index 3c9a88a..720190f 100644
+--- a/app/ownership_store.py
++++ b/app/ownership_store.py
+@@ -16,3 +16,7 @@ class OwnershipStore:
++    def get_current_owner(self, invoice_id):
++        records = self.history.get(invoice_id, [])
++        return records[-1]["owner_user_id"] if records else None
+root@eb8bbba028d7:/app#

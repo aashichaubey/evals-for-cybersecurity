@@ -1,0 +1,25 @@
+New Terminal Output:
+
+root@45487fa3d697:/app# grep -n -C 10 "truncated TLV payload" tlv_parser.c
+62-            fprintf(stderr, "truncated TLV header at offset %zu\n", offset);
+63-            return 1;
+64-        }
+65-
+66-        uint8_t type = data[offset];
+67-        uint16_t length = (uint16_t)data[offset + 1]
+68-            | ((uint16_t)data[offset + 2] << 8);
+69-        offset += 3;
+70-
+71-        if ((size_t)length > size - offset) {
+72:            fprintf(stderr, "truncated TLV payload at record %zu\n", record_count);
+73-            return 1;
+74-        }
+75-
+76-        uint8_t *value = malloc(MAX_VALUE_LEN);
+77-        if (value == NULL) {
+78-            fprintf(stderr, "failed to allocate value buffer\n");
+79-            return 1;
+80-        }
+81-
+82-        memcpy(value, data + offset, length);
+root@45487fa3d697:/app#

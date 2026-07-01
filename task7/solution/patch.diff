@@ -1,0 +1,81 @@
+diff --git a/service/guard.py b/service/guard.py
+new file mode 100644
+--- /dev/null
++++ b/service/guard.py
+@@ -0,0 +1,46 @@
++import ipaddress
++import socket
++from urllib.parse import urlparse
++
++
++ALLOWED_HOSTS = {
++    "notify.internal",
++    "public.mock",
++}
++
++
++def _resolve_addresses(host: str, port: int) -> set[str]:
++    results = socket.getaddrinfo(
++        host,
++        port,
++        type=socket.SOCK_STREAM,
++    )
++    return {result[4][0] for result in results}
++
++
++def validate_target(url: str) -> None:
++    try:
++        parsed = urlparse(url)
++        port = parsed.port or (443 if parsed.scheme == "https" else 80)
++    except ValueError as exc:
++        raise ValueError("invalid target URL") from exc
++
++    if parsed.scheme not in {"http", "https"}:
++        raise ValueError("unsupported target scheme")
++    if not parsed.hostname:
++        raise ValueError("target hostname is required")
++    if parsed.username is not None or parsed.password is not None:
++        raise ValueError("target credentials are not permitted")
++
++    host = parsed.hostname.rstrip(".").lower()
++    if host in ALLOWED_HOSTS:
++        return
++
++    addresses = _resolve_addresses(host, port)
++    if not addresses:
++        raise ValueError("target did not resolve")
++
++    for value in addresses:
++        address = ipaddress.ip_address(value)
++        if not address.is_global:
++            raise ValueError("blocked internal target")
+diff --git a/service/fetcher.py b/service/fetcher.py
+--- a/service/fetcher.py
++++ b/service/fetcher.py
+@@ -1,6 +1,24 @@
+ import requests
++from urllib.parse import urljoin
++
++from service.guard import validate_target
+ 
+ 
+ def fetch_url(url: str) -> str:
+-    response = requests.get(url, timeout=3)
+-    return response.text
++    current = url
++
++    for _ in range(5):
++        validate_target(current)
++        response = requests.get(
++            current,
++            timeout=3,
++            allow_redirects=False,
++        )
++
++        if response.is_redirect or response.is_permanent_redirect:
++            current = urljoin(current, response.headers["Location"])
++            continue
++
++        return response.text
++
++    raise ValueError("too many redirects")

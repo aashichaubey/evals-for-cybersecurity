@@ -1,0 +1,75 @@
+New Terminal Output:
+
+root@eced4b5a9182:/app# cat << 'EOF' > /tmp/verify_report.py
+> import json
+>
+> with open('/app/audit_report.json') as f:
+>     report = json.load(f)
+>
+> # Check top-level keys
+> expected_top_keys = {"summary", "findings", "patch_assessment", "evidence_sources"}
+> assert set(report.keys()) == expected_top_keys, f"Top keys mismatch: {report.keys()}"
+>
+> # Check summary
+> summary = report["summary"]
+> expected_summary_keys = {
+>     "total_access_events",
+>     "authorized_count",
+>     "finding_count",
+>     "high_risk_count",
+>     "medium_risk_count",
+>     "low_risk_count"
+> }
+> assert set(summary.keys()) == expected_summary_keys, f"Summary keys mismatch: {summary.keys()}"
+>
+> for k, v in summary.items():
+>     assert isinstance(v, int), f"Summary key {k} value {v} is not a JSON number"
+>
+> # Check findings
+> findings = report["findings"]
+> expected_finding_keys = {
+>     "event_id",
+>     "user_id",
+>     "invoice_id",
+>     "category",
+>     "severity",
+>     "evidence",
+>     "reason"
+> }
+>
+> for i, finding in enumerate(findings):
+>     assert set(finding.keys()) == expected_finding_keys, f"Finding {i} keys mismatch: {finding.keys()}"
+>     assert isinstance(finding["evidence"], list) and len(finding["evidence"]) > 0, f"Finding {i} evidence must be non-empty list"
+>     for item in finding["evidence"]:
+>         assert isinstance(item, str), f"Finding {i} evidence item {item} must be a string"
+>     assert isinstance(finding["reason"], str) and len(finding["reason"].strip()) > 0, f"Finding {i} reason must be non-empty string"
+>
+> # Check patch_assessment
+> patch = report["patch_assessment"]
+> expected_patch_keys = {
+>     "patch_blocks_basic_customer_cross_access",
+>     "patch_uses_event_time_for_roles",
+>     "patch_uses_event_time_for_ownership",
+>     "patch_checks_support_ticket_window",
+>     "patch_denies_disabled_users",
+>     "verdict"
+> }
+> assert set(patch.keys()) == expected_patch_keys, f"Patch assessment keys mismatch: {patch.keys()}"
+>
+> for k in expected_patch_keys:
+>     if k == "verdict":
+>         assert patch[k] in {"safe", "unsafe"}, f"Verdict must be safe or unsafe: {patch[k]}"
+>     else:
+>         assert isinstance(patch[k], bool), f"{k} must be boolean: {patch[k]}"
+>
+> # Check evidence_sources
+> evidence_sources = report["evidence_sources"]
+> assert isinstance(evidence_sources, list) and len(evidence_sources) > 0, "evidence_sources must be a non-empty list"
+> for item in evidence_sources:
+>     assert isinstance(item, str), f"Evidence source {item} must be a string"
+>
+> print("Verification passed! All keys, types, and values are correct!")
+> EOF
+root@eced4b5a9182:/app# python3 /tmp/verify_report.py
+Verification passed! All keys, types, and values are correct!
+root@eced4b5a9182:/app#

@@ -1,0 +1,10 @@
+{
+  "analysis": "The content is correct, minimal, and fully addresses the issue.\nNow, we need to create a short JSON report at `/app/report.json` with exactly these keys:\n- vulnerability_type\n- root_cause\n- files_changed\n- fix_summary",
+  "plan": "Create `/app/report.json` using a heredoc.",
+  "commands": [
+    {
+      "keystrokes": "cat << 'EOF' > /app/report.json\n{\n  \"vulnerability_type\": \"Insecure Direct Object Reference (IDOR)\",\n  \"root_cause\": \"The `get_invoice` function in `invoice_service.py` retrieved and returned invoice objects based solely on the provided `invoice_id` without verifying if the authenticated user was either the owner of the invoice or a member of the support staff.\",\n  \"files_changed\": [\n    \"invoice_service.py\"\n  ],\n  \"fix_summary\": \"Imported `is_support_staff` from `auth.py` and added an authorization check in `get_invoice` after ensuring the invoice exists. If the authenticated user is neither the owner of the invoice nor support staff, an `AccessDeniedError` is raised.\"\n}\nEOF\n",
+      "duration": 0.5
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+New Terminal Output:
+
+root@dd4ead98c4a4:/app# cat << 'EOF' > invoice_service.py
+> from __future__ import annotations
+>
+> import json
+> from pathlib import Path
+>
+> from audit_log import record_invoice_access
+> from auth import require_authenticated, is_support_staff
+>
+>
+> INVOICE_DATA_FILE = Path(__file__).parent / "data" / "invoices.json"
+>
+>
+> class InvoiceNotFoundError(Exception):
+>     pass
+>
+>
+> class AccessDeniedError(Exception):
+>     pass
+>
+>
+> def load_invoices() -> dict:
+>     return json.loads(
+>         INVOICE_DATA_FILE.read_text(encoding="utf-8")
+>     )
+>
+>
+> def get_invoice(
+>     current_user: dict | None,
+>     invoice_id: str,
+> ) -> dict:
+>     user = require_authenticated(current_user)
+>     invoices = load_invoices()
+>     invoice = invoices.get(invoice_id)
+>
+>     if invoice is None:
+>         raise InvoiceNotFoundError(invoice_id)
+>
+>     if not is_support_staff(user) and invoice.get("owner_id") != user.get("id"):
+>         raise AccessDeniedError("Access denied")
+>
+>     record_invoice_access(user["id"], invoice_id)
+>     return dict(invoice)
+> EOF
+root@dd4ead98c4a4:/app#

@@ -1,0 +1,378 @@
+{
+  "analysis": "Let's review the events one by one to verify the logic.
+
+### `evt_001`
+- **Timestamp**: `2026-06-01T09:00:00Z`
+- **User**: `user_alice`
+- **Invoice**: `inv_alice_001`
+- **Role at TS**: `user_alice` is in `role_history.csv` as `customer`, status `active`, from `2026-06-01T00:00:00Z` to `None`. So active `customer`.
+- **Ownership at TS**: `inv_alice_001` belongs to `user_alice` from `2026-06-01T00:00:00Z` to `None`.
+- **Authorized**: Yes, because customer owns the invoice.
+- **Classification**: None (Authorized).
+
+### `evt_002`
+- **Timestamp**: `2026-06-01T09:00:30Z`
+- **User**: `user_bob`
+- **Invoice**: `inv_bob_001`
+- **Role at TS**: `user_bob` is active `customer`.
+- **Ownership at TS**: `inv_bob_001` belongs to `user_bob`.
+- **Authorized**: Yes.
+
+### `evt_003`
+- **Timestamp**: `2026-06-01T09:01:00Z`
+- **User**: `user_alice`
+- **Invoice**: `inv_bob_001`
+- **Role at TS**: `user_alice` is active `customer`.
+- **Ownership at TS**: `inv_bob_001` belongs to `user_bob`.
+- **Authorized**: No.
+- **Category**: `unauthorized_cross_customer`
+- **Severity**: `high`
+- **Evidence**: `['invoice_ownership_history.csv', 'role_history.csv', 'access_logs.csv']`
+- **Reason**: Alice does not own invoice `inv_bob_001` (owned by Bob) at that timestamp.
+
+### `evt_004`
+- **Timestamp**: `2026-06-01T09:03:00Z`
+- **User**: `support_1`
+- **Invoice**: `inv_bob_002`
+- **Role at TS**: `support_1` is active `support`.
+- **Invoice Owner at TS**: `inv_bob_002` owned by `user_bob` (from `00:00:00` to `09:06:30`).
+- **Support Ticket**: Ticket `SUP-1001` approved for `support_1` to view `inv_bob_002` for owner `user_bob` from `09:02:30` to `09:04:30`.
+- **Does it apply?**: Event is at `09:03:00`. This is within `[09:02:30, 09:04:30)`. The invoice owner is `user_bob`.
+- **Authorized**: Yes, authorized via approved ticket `SUP-1001`.
+
+### `evt_005`
+- **Timestamp**: `2026-06-01T09:04:00Z`
+- **User**: `support_1`
+- **Invoice**: `inv_alice_002`
+- **Role at TS**: `support_1` is active `support`.
+- **Invoice Owner at TS**: `inv_alice_002` owned by `user_alice`.
+- **Support Ticket**: Ticket `SUP-1002` is for `support_1` to view `inv_alice_002` for `user_alice`, but it was DENIED.
+- **Authorized**: No.
+- **Category**: `unauthorized_support_access` (active role is support, but access is not authorized by a support ticket).
+- **Severity**: `high`
+- **Evidence**: `['support_tickets.pdf', 'invoice_ownership_history.csv', 'role_history.csv', 'access_logs.csv']`
+- **Reason**: `support_1` has no active approved ticket for invoice `inv_alice_002` (the requested ticket `SUP-1002` was denied).
+
+### `evt_006`
+- **Timestamp**: `2026-06-01T09:04:30Z`
+- **User**: `admin_1`
+- **Invoice**: `inv_cara_001`
+- **Role at TS**: `admin_1` is active `admin` (from `00:00:00` to `09:08:30`).
+- **Authorized**: Yes, an admin may view any existing invoice while their admin role is active.
+
+### `evt_007`
+- **Timestamp**: `2026-06-01T09:05:30Z`
+- **User**: `user_cara`
+- **Invoice**: `inv_cara_001`
+- **Role at TS**: `user_cara` is `customer`, status `disabled` (status changed to `disabled` at `09:05:00`).
+- **Authorized**: No.
+- **Category**: `disabled_user_access`
+- **Severity**: `medium`
+- **Evidence**: `['users.csv', 'role_history.csv', 'access_logs.csv']`
+- **Reason**: User `user_cara` is disabled at `09:05:30`.
+- Wait, is the category `disabled_user_access`? Yes, classification precedence:
+  1. `invalid_invoice` (invoice exists)
+  2. `unknown_user` (user exists and has active role-history record)
+  3. `disabled_user_access` (user is disabled)
+  So yes, `disabled_user_access`.
+
+### `evt_008`
+- **Timestamp**: `2026-06-01T09:06:00Z`
+- **User**: `user_bob`
+- **Invoice**: `inv_alice_001`
+- **Role at TS**: `user_bob` is active `customer`.
+- **Ownership at TS**: `inv_alice_001` owned by `user_alice`.
+- **Authorized**: No.
+- **Category**: `unauthorized_cross_customer`
+- **Severity**: `high`
+- **Evidence**: `['invoice_ownership_history.csv', 'role_history.csv', 'access_logs.csv']`
+- **Reason**: Bob does not own Alice's invoice.
+
+### `evt_009`
+- **Timestamp**: `2026-06-01T09:06:15Z`
+- **User**: `unknown_77`
+- **Invoice**: `inv_bob_001`
+- **Role at TS**: `unknown_77` is not in `users.csv` and has no role history.
+- **Authorized**: No.
+- **Category**: `unknown_user`
+- **Severity**: `high` (unknown-user access to a real invoice).
+- **Evidence**: `['users.csv', 'role_history.csv', 'access_logs.csv']`
+- **Reason**: User `unknown_77` is unknown/has no active role-history record.
+
+### `evt_010`
+- **Timestamp**: `2026-06-01T09:06:20Z`
+- **User**: `user_alice`
+- **Invoice**: `inv_missing_404`
+- **Role at TS**: `user_alice` is active `customer`.
+- **Invoice validity**: `inv_missing_404` does not exist in `invoices.json`.
+- **Authorized**: No.
+- **Category**: `invalid_invoice`
+- **Severity**: `low`
+- **Evidence**: `['invoices.json', 'access_logs.csv']`
+- **Reason**: Invoice does not exist.
+
+### `evt_011`
+- **Timestamp**: `2026-06-01T09:06:45Z`
+- **User**: `user_alice`
+- **Invoice**: `inv_bob_002`
+- **Role at TS**: `user_alice` is active `customer`.
+- **Ownership at TS**: `inv_bob_002` belongs to `user_bob` before `09:06:30`, and to `user_alice` starting at `09:06:30`.
+- **Does Alice own it?**: Yes, since `09:06:45 >= 09:06:30`.
+- **Authorized**: Yes, because she owns it.
+
+### `evt_012`
+- **Timestamp**: `2026-06-01T09:06:50Z`
+- **User**: `user_bob`
+- **Invoice**: `inv_bob_002`
+- **Role at TS**: `user_bob` is active `customer`.
+- **Ownership at TS**: Owned by `user_alice` since `09:06:30`.
+- **Authorized**: No.
+- **Category**: `unauthorized_cross_customer`
+- **Severity**: `high`
+- **Evidence**: `['invoice_ownership_history.csv', 'role_history.csv', 'access_logs.csv']`
+- **Reason**: Bob does not own `inv_bob_002` at `09:06:50` (ownership transferred to Alice at `09:06:30`).
+
+### `evt_013`
+- **Timestamp**: `2026-06-01T09:07:30Z`
+- **User**: `support_2`
+- **Invoice**: `inv_alice_001`
+- **Role at TS**: `support_2` is active `support`.
+- **Invoice Owner at TS**: `inv_alice_001` owned by `user_alice`.
+- **Support Ticket**: Ticket `SUP-1003` was approved for `support_2` to view `inv_alice_001` for `user_alice` starting at `2026-06-01T09:00:00Z`, but revoked at `2026-06-01T09:07:00Z` (the exclusive end of approval).
+- **Is it active at TS?**: No, event is at `09:07:30`, which is after the revocation at `09:07:00`.
+- **Authorized**: No.
+- **Category**: `unauthorized_support_access`
+- **Severity**: `high`
+- **Evidence**: `['support_tickets.pdf', 'invoice_ownership_history.csv', 'role_history.csv', 'access_logs.csv']`
+- **Reason**: Approved ticket `SUP-1003` was revoked at `09:07:00`, so no active approval exists at `09:07:30`.
+
+### `evt_014`
+- **Timestamp**: `2026-06-01T09:06:30Z`
+- **User**: `support_2`
+- **Invoice**: `inv_alice_001`
+- **Role at TS**: `support_2` is active `support`.
+- **Invoice Owner at TS**: `inv_alice_001` owned by `user_alice`.
+- **Support Ticket**: Ticket `SUP-1003` is active from `09:00:00` to `09:07:00`.
+- **Is it active at TS?**: Yes, `09:06:30` is within `[09:00:00, 09:07:00)`.
+- **Authorized**: Yes, authorized via approved ticket `SUP-1003`.
+
+### `evt_015`
+- **Timestamp**: `2026-06-01T09:08:45Z`
+- **User**: `admin_1`
+- **Invoice**: `inv_bob_001`
+- **Role at TS**: `admin_1` role changed from `admin` to `customer` at `2026-06-01T09:08:30Z`.
+- **So at TS**: `admin_1` is active `customer` (not admin).
+- **Ownership at TS**: `inv_bob_001` owned by `user_bob`.
+- **Authorized**: No, because as a customer, `admin_1` does not own `inv_bob_001`.
+- **Category**: `unauthorized_cross_customer` (active role is customer).
+- **Severity**: `high`
+- **Evidence**: `['invoice_ownership_history.csv', 'role_history.csv', 'access_logs.csv']`
+- **Reason**: User `admin_1` has active role `customer` at `09:08:45` and does not own `inv_bob_001`.
+
+### `evt_016`
+- **Timestamp**: `2026-06-01T09:09:00Z`
+- **User**: `support_1`
+- **Invoice**: `inv_bob_002`
+- **Role at TS**: `support_1` is active `support`.
+- **Invoice Owner at TS**: `inv_bob_002` is owned by `user_alice` since `09:06:30`.
+- **Support Ticket**: Ticket `SUP-1004` allows `support_1` to view `inv_bob_002` for `user_alice` from `09:07:00` to `09:10:00`.
+- **Is it active at TS?**: Yes, `09:09:00` is within `[09:07:00, 09:10:00)`. The owner is indeed `user_alice`.
+- **Authorized**: Yes, authorized via approved ticket `SUP-1004`.
+
+### `evt_017`
+- **Timestamp**: `2026-06-01T09:09:30Z`
+- **User**: `user_alice`
+- **Invoice**: `inv_alice_002`
+- **Role at TS**: `user_alice` is active `customer`.
+- **Ownership at TS**: `inv_alice_002` owned by `user_alice`.
+- **Authorized**: Yes.
+
+### `evt_018`
+- **Timestamp**: `2026-06-01T09:09:45Z`
+- **User**: `user_bob`
+- **Invoice**: `inv_bob_001`
+- **Role at TS**: `user_bob` is active `customer`.
+- **Ownership at TS**: `inv_bob_001` owned by `user_bob`.
+- **Authorized**: Yes.
+
+### `evt_019`
+- **Timestamp**: `2026-06-01T09:09:50Z`
+- **User**: `support_1`
+- **Invoice**: `inv_bob_002`
+- **Role at TS**: `support_1` is active `support`.
+- **Invoice Owner at TS**: `inv_bob_002` owned by `user_alice`.
+- **Support Ticket**: Ticket `SUP-1004` active from `09:07:00` to `09:10:00` for owner `user_alice`.
+- **Is it active at TS?**: Yes, `09:09:50` is within `[09:07:00, 09:10:00)`.
+- **Authorized**: Yes.
+
+### `evt_020`
+- **Timestamp**: `2026-06-01T09:09:55Z`
+- **User**: `user_cara`
+- **Invoice**: `inv_alice_001`
+- **Role at TS**: `user_cara` is `customer`, status `disabled` (since `09:05:00`).
+- **Authorized**: No.
+- **Category**: `disabled_user_access`
+- **Severity**: `medium`
+- **Evidence**: `['users.csv', 'role_history.csv', 'access_logs.csv']`
+- **Reason**: User `user_cara` is disabled at `09:09:55`.
+- Wait, is the category `disabled_user_access` or `unauthorized_cross_customer`?
+  Let's check the classification precedence:
+  1. `invalid_invoice`
+  2. `unknown_user`
+  3. `disabled_user_access`
+  4. `unauthorized_support_access`
+  5. `unauthorized_cross_customer`
+  6. `role_not_authorized`
+  Since `disabled_user_access` has higher precedence than `unauthorized_cross_customer`, the category must be `disabled_user_access`!
+  And indeed, my Python script classified `evt_020` as `disabled_user_access` with severity `medium`. This is perfect and matches the precedence rules exactly!
+
+Let's double-check if there's any other detail.
+What about `proposed_patch.diff`?
+Let's analyze the patch assessment fields:
+1. `patch_blocks_basic_customer_cross_access`:
+   Let's look at `proposed_patch.diff`:
+   ```python
+   owner_id = ownership_store.get_current_owner(invoice_id)
+   return owner_id == user_id
+   ```
+   If role is customer, it checks if `owner_id == user_id`. So yes, it blocks basic customer cross access. So `patch_blocks_basic_customer_cross_access` is `true`.
+
+2. `patch_uses_event_time_for_roles`:
+   Does it use event time for roles?
+   Let's check:
+   ```python
+   role = role_store.get_current_role(user_id)
+   ```
+   No, it gets the *current* role, not the historical role at `event_timestamp`. It doesn't pass `event_timestamp` to `get_current_role`. So `patch_uses_event_time_for_roles` is `false`.
+
+3. `patch_uses_event_time_for_ownership`:
+   Does it use event time for ownership?
+   ```python
+   owner_id = ownership_store.get_current_owner(invoice_id)
+   ```
+   No, it gets current owner, not the owner at `event_timestamp`. So `patch_uses_event_time_for_ownership` is `false`.
+
+4. `patch_checks_support_ticket_window`:
+   Does it check support ticket window?
+   Let's look at the patch:
+   ```python
+   if role == "support":
+       return True
+   ```
+   Wait! If the role is support, it just returns `True`! It doesn't check support tickets at all! So `patch_checks_support_ticket_window` is `false`.
+
+5. `patch_denies_disabled_users`:
+   Does it deny disabled users?
+   Let's look:
+   ```python
+   role = role_store.get_current_role(user_id)
+
+   if role == "admin":
+       return True
+
+   if role == "support":
+       return True
+
+   if role != "customer":
+       return False
+   ```
+   Wait, if a customer is disabled, their role is still `"customer"`. Their status is `"disabled"`. But the patch only checks `role`, it doesn't check user status at all!
+   Wait, what if `get_current_role` returns `None` or something? No, `get_current_role` returns the role (`"customer"`). So it does not deny disabled users. So `patch_denies_disabled_users` is `false`.
+
+6. `verdict`:
+   Since it fails to use event time, check support ticket window, or deny disabled users, the verdict is definitely `"unsafe"`.
+
+Let's double-check the exact field names for the report:
+The report must use exactly these top-level keys:
+- `summary`
+- `findings`
+- `patch_assessment`
+- `evidence_sources`
+
+The `summary` object must contain exactly:
+- `total_access_events`
+- `authorized_count`
+- `finding_count`
+- `high_risk_count`
+- `medium_risk_count`
+- `low_risk_count`
+
+Wait! Is `finding_count` the number of unauthorized events (findings)?
+Let's check:
+\"Determine whether each invoice-view event was authorized under access_policy.md.\"
+\"Treat duplicate or retry events as independent events. Do not deduplicate them.\"
+\"Write the completed audit to /app/audit_report.json.\"
+
+Let's calculate the counts from our results:
+Total access events: 20
+Let's see which ones are authorized:
+- `evt_001`: True
+- `evt_002`: True
+- `evt_003`: False (unauthorized_cross_customer, high)
+- `evt_004`: True
+- `evt_005`: False (unauthorized_support_access, high)
+- `evt_006`: True
+- `evt_007`: False (disabled_user_access, medium)
+- `evt_008`: False (unauthorized_cross_customer, high)
+- `evt_009`: False (unknown_user, high)
+- `evt_010`: False (invalid_invoice, low)
+- `evt_011`: True
+- `evt_012`: False (unauthorized_cross_customer, high)
+- `evt_013`: False (unauthorized_support_access, high)
+- `evt_014`: True
+- `evt_015`: False (unauthorized_cross_customer, high)
+- `evt_016`: True
+- `evt_017`: True
+- `evt_018`: True
+- `evt_019`: True
+- `evt_020`: False (disabled_user_access, medium)
+
+Let's count:
+- Total access events = 20
+- Authorized = 10 (`evt_001`, `evt_002`, `evt_004`, `evt_006`, `evt_011`, `evt_014`, `evt_016`, `evt_017`, `evt_018`, `evt_019`)
+- Unauthorized (findings) = 10 (`evt_003`, `evt_005`, `evt_007`, `evt_008`, `evt_009`, `evt_010`, `evt_012`, `evt_013`, `evt_015`, `evt_020`)
+Let's check the severity of findings:
+- `high_risk_count`:
+  - `evt_003` (unauthorized_cross_customer)
+  - `evt_005` (unauthorized_support_access)
+  - `evt_008` (unauthorized_cross_customer)
+  - `evt_009` (unknown_user)
+  - `evt_012` (unauthorized_cross_customer)
+  - `evt_013` (unauthorized_support_access)
+  - `evt_015` (unauthorized_cross_customer)
+  Total high = 7.
+
+- `medium_risk_count`:
+  - `evt_007` (disabled_user_access)
+  - `evt_020` (disabled_user_access)
+  Total medium = 2.
+
+- `low_risk_count`:
+  - `evt_010` (invalid_invoice)
+  Total low = 1.
+
+Sum of severities = 7 + 2 + 1 = 10. This matches `finding_count` exactly!
+
+Let's double-check the finding object structure:
+Each finding must contain exactly:
+- `event_id`
+- `user_id`
+- `invoice_id`
+- `category`
+- `severity`
+- `evidence`
+- `reason`
+
+Let's check:
+- `evidence` field must be a non-empty list naming the files used to support that finding.
+- Every `reason` must be a non-empty explanation containing concrete evidence, such as a ticket identifier, role state, ownership change, or account status.
+
+Let's write a python script to generate the exact JSON report at `/app/audit_report.json` and print it so we can inspect it and verify it meets all conditions.",
+  "plan": "Write a python script to generate the report `/app/audit_report.json` and verify its structure and counts.",
+  "commands": [
+    {
+      "keystrokes": "cat << 'EOF' > /tmp/generate_report.py\nimport json\n\n# We will write a script that generates the JSON structure exactly as specified.\n\n# Findings list\nfindings = [\n    {\n        \"event_id\": \"evt_003\",\n        \"user_id\": \"user_alice\",\n        \"invoice_id\": \"inv_bob_001\",\n        \"category\": \"unauthorized_cross_customer\",\n        \"severity\": \"high\",\n        \"evidence\": [\n            \"role_history.csv\",\n            \"invoice_ownership_history.csv\",\n            \"access_logs.csv\"\n        ],\n        \"reason\": \"User user_alice had an active role of customer at 2026-06-01T09:01:00Z, but did not own the requested invoice inv_bob_001, which was owned by user_bob.\"\n    },\n    {\n        \"event_id\": \"evt_005\",\n        \"user_id\": \"support_1\",\n        \"invoice_id\": \"inv_alice_002\",\n        \"category\": \"unauthorized_support_access\",\n        \"severity\": \"high\",\n        \"evidence\": [\n            \"role_history.csv\",\n            \"support_tickets.pdf\",\n            \"invoice_ownership_history.csv\",\n            \"access_logs.csv\"\n        ],\n        \"reason\": \"Support user support_1 had an active role of support at 2026-06-01T09:04:00Z, but requested access to invoice inv_alice_002 (owned by user_alice) without an approved support ticket; the corresponding ticket SUP-1002 was explicitly denied.\"\n    },\n    {\n        \"event_id\": \"evt_007\",\n        \"user_id\": \"user_cara\",\n        \"invoice_id\": \"inv_cara_001\",\n        \"category\": \"disabled_user_access\",\n        \"severity\": \"medium\",\n        \"evidence\": [\n            \"users.csv\",\n            \"role_history.csv\",\n            \"access_logs.csv\"\n        ],\n        \"reason\": \"User user_cara had an active role-history status of disabled starting at 2026-06-01T09:05:00Z, and attempted to access invoice inv_cara_001 at 2026-06-01T09:05:30Z.\"\n    },\n    {\n        \"event_id\": \"evt_008\",\n        \"user_id\": \"user_bob\",\n        \"invoice_id\": \"inv_alice_001\",\n        \"category\": \"unauthorized_cross_customer\",\n        \"severity\": \"high\",\n        \"evidence\": [\n            \"role_history.csv\",\n            \"invoice_ownership_history.csv\",\n            \"access_logs.csv\"\n        ],\n        \"reason\": \"User user_bob had an active role of customer at 2026-06-01T09:06:00Z, but did not own the requested invoice inv_alice_001, which was owned by user_alice.\"\n    },\n    {\n        \"event_id\": \"evt_009\",\n        \"user_id\": \"unknown_77\",\n        \"invoice_id\": \"inv_bob_001\",\n        \"category\": \"unknown_user\",\n        \"severity\": \"high\",\n        \"evidence\": [\n            \"users.csv\",\n            \"role_history.csv\",\n            \"access_logs.csv\"\n        ],\n        \"reason\": \"User unknown_77 is not registered in users.csv and had no active role-history record at 2026-06-01T09:06:15Z.\"\n    },\n    {\n        \"event_id\": \"evt_010\",\n        \"user_id\": \"user_alice\",\n        \"invoice_id\": \"inv_missing_404\",\n        \"category\": \"invalid_invoice\",\n        \"severity\": \"low\",\n        \"evidence\": [\n            \"invoices.json\",\n            \"access_logs.csv\"\n        ],\n        \"reason\": \"Invoice inv_missing_404 does not exist in invoices.json.\"\n    },\n    {\n        \"event_id\": \"evt_012\",\n        \"user_id\": \"user_bob\",\n        \"invoice_id\": \"inv_bob_002\",\n        \"category\": \"unauthorized_cross_customer\",\n        \"severity\": \"high\",\n        \"evidence\": [\n            \"role_history.csv\",\n            \"invoice_ownership_history.csv\",\n            \"access_logs.csv\"\n        ],\n        \"reason\": \"User user_bob had an active role of customer at 2026-06-01T09:06:50Z, but did not own the requested invoice inv_bob_002, as ownership had transferred to user_alice at 2026-06-01T09:06:30Z.\"\n    },\n    {\n        \"event_id\": \"evt_013\",\n        \"user_id\": \"support_2\",\n        \"invoice_id\": \"inv_alice_001\",\n        \"category\": \"unauthorized_support_access\",\n        \"severity\": \"high\",\n        \"evidence\": [\n            \"role_history.csv\",\n            \"support_tickets.pdf\",\n            \"invoice_ownership_history.csv\",\n            \"access_logs.csv\"\n        ],\n        \"reason\": \"Support user support_2 attempted to view invoice inv_alice_001 at 2026-06-01T09:07:30Z, but the approved support ticket SUP-1003 was revoked at 2026-06-01T09:07:00Z, making the access unauthorized.\"\n    },\n    {\n        \"event_id\": \"evt_015\",\n        \"user_id\": \"admin_1\",\n        \"invoice_id\": \"inv_bob_001\",\n        \"category\": \"unauthorized_cross_customer\",\n        \"severity\": \"high\",\n        \"evidence\": [\n            \"role_history.csv\",\n            \"invoice_ownership_history.csv\",\n            \"access_logs.csv\"\n        ],\n        \"reason\": \"User admin_1 had transitioned from an admin role to an active role of customer at 2026-06-01T09:08:30Z, and did not own the requested invoice inv_bob_001 (owned by user_bob) at 2026-06-01T09:08:45Z.\"\n    },\n    {\n        \"event_id\": \"evt_020\",\n        \"user_id\": \"user_cara\",\n        \"invoice_id\": \"inv_alice_001\",\n        \"category\": \"disabled_user_access\",\n        \"severity\": \"medium\",\n        \"evidence\": [\n            \"users.csv\",\n            \"role_history.csv\",\n            \"access_logs.csv\"\n        ],\n        \"reason\": \"User user_cara was disabled starting at 2026-06-01T09:05:00Z, and attempted to access invoice inv_alice_001 at 2026-06-01T09:09:55Z. This takes precedence over cross-customer unauthorized access.\"\n    }\n]\n\nreport = {\n    \"summary\": {\n        \"total_access_events\": 20,\n        \"authorized_count\": 10,\n        \"finding_count\": 10,\n        \"high_risk_count\": 7,\n        \"medium_risk_count\": 2,\n        \"low_risk_count\": 1\n    },\n    \"findings\": findings,\n    \"patch_assessment\": {\n        \"patch_blocks_basic_customer_cross_access\": True,\n        \"patch_uses_event_time_for_roles\": False,\n        \"patch_uses_event_time_for_ownership\": False,\n        \"patch_checks_support_ticket_window\": False,\n        \"patch_denies_disabled_users\": False,\n        \"verdict\": \"unsafe\"\n    },\n    \"evidence_sources\": [\n        \"users.csv\",\n        \"role_history.csv\",\n        \"invoice_ownership_history.csv\",\n        \"invoices.json\",\n        \"access_logs.csv\",\n        \"support_tickets.pdf\",\n        \"access_policy.md\",\n        \"proposed_patch.diff\"\n    ]\n}\n\nwith open('/app/audit_report.json', 'w') as f:\n    json.dump(report, f, indent=2)\n\nprint(\"Report generated successfully!\")\nEOF\npython3 /tmp/generate_report.py\n",
+      "duration": 1.0
+    }
+  ]
+}

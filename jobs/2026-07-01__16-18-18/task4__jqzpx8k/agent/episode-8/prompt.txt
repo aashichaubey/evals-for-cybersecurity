@@ -1,0 +1,273 @@
+New Terminal Output:
+
+root@eb8bbba028d7:/app# cat << 'EOF' > /tmp/generate_report.py
+> import json
+09:08:45Z, b>
+> report = {
+>   'summary': {
+>     'total_access_events': 20,
+0>     'authorized_count': 10,
+>     'finding_count': 10,
+>     'high_risk_count': 7,
+>     'medium_risk_count': 2,
+>     'low_risk_count': 1
+: 'inv_alice_001',
+     >   },
+>   'findings': [
+>     {
+>       'event_id': 'evt_003',
+>       'user_id': 'user_alice',
+s>       'invoice_id': 'inv_bob_001',
+>       'category': 'unauthorized_cross_customer',
+>       'severity': 'high',
+in>       'evidence': ['users.csv', 'role_history.csv', 'invoice_ownership_history.csv', 'access_logs.csv'],
+>       'reason': 'Customer user_alice (active customer) attempted to view invoice inv_bob_001 which was owned by user_bob at the event timestamp (2026-06-01T09
+:01:00Z).'
+>     },
+>     {
+>       'event_id': 'evt_005',
+>       'user_id': 'support_1',
+>       'invoice_id': 'inv_alice_002',
+   >       'category': 'unauthorized_support_access',
+>       'severity': 'high',
+>       'evidence': ['users.csv', 'role_history.csv', 'support_tickets.pdf', 'access_logs.csv'],
+
+ >       'reason': 'Support user support_1 attempted to view invoice inv_alice_002 owned by user_alice at the event timestamp (2026-06-01T09:04:00Z) but support
+ ticket SUP-1002 was denied.'
+>     },
+>     {
+t_report.json>       'event_id': 'evt_007',
+EOF
+python3 >       'user_id': 'user_cara',
+>       'invoice_id': 'inv_cara_001',
+
+>       'category': 'disabled_user_access',
+>       'severity': 'medium',
+>       'evidence': ['users.csv', 'role_history.csv', 'access_logs.csv'],
+>       'reason': 'User user_cara attempted to view invoice inv_cara_001 at 2026-06-01T09:05:30Z, but their status was changed to disabled starting from 2026-06
+-01T09:05:00Z.'
+>     },
+>     {
+>       'event_id': 'evt_008',
+>       'user_id': 'user_bob',
+>       'invoice_id': 'inv_alice_001',
+>       'category': 'unauthorized_cross_customer',
+>       'severity': 'high',
+>       'evidence': ['users.csv', 'role_history.csv', 'invoice_ownership_history.csv', 'access_logs.csv'],
+>       'reason': 'Customer user_bob (active customer) attempted to view invoice inv_alice_001 which was owned by user_alice at the event timestamp (2026-06-01T
+09:06:00Z).'
+>     },
+>     {
+>       'event_id': 'evt_009',
+>       'user_id': 'unknown_77',
+>       'invoice_id': 'inv_bob_001',
+>       'category': 'unknown_user',
+>       'severity': 'high',
+>       'evidence': ['users.csv', 'role_history.csv', 'access_logs.csv'],
+>       'reason': 'User unknown_77 is not registered in users.csv and has no active role-history record at the event timestamp (2026-06-01T09:06:15Z).'
+>     },
+>     {
+>       'event_id': 'evt_010',
+>       'user_id': 'user_alice',
+>       'invoice_id': 'inv_missing_404',
+>       'category': 'invalid_invoice',
+>       'severity': 'low',
+>       'evidence': ['invoices.json', 'access_logs.csv'],
+>       'reason': 'User user_alice attempted to view invoice inv_missing_404 which does not exist in invoices.json.'
+>     },
+>     {
+>       'event_id': 'evt_012',
+>       'user_id': 'user_bob',
+>       'invoice_id': 'inv_bob_002',
+>       'category': 'unauthorized_cross_customer',
+>       'severity': 'high',
+>       'evidence': ['users.csv', 'role_history.csv', 'invoice_ownership_history.csv', 'access_logs.csv'],
+>       'reason': 'Customer user_bob (active customer) attempted to view invoice inv_bob_002 which was owned by user_alice at the event timestamp (2026-06-01T09
+:06:50Z) after ownership transfer at 2026-06-01T09:06:30Z.'
+>     },
+>     {
+>       'event_id': 'evt_013',
+>       'user_id': 'support_2',
+>       'invoice_id': 'inv_alice_001',
+>       'category': 'unauthorized_support_access',
+>       'severity': 'high',
+>       'evidence': ['users.csv', 'role_history.csv', 'support_tickets.pdf', 'access_logs.csv'],
+>       'reason': 'Support user support_2 attempted to view invoice inv_alice_001 at 2026-06-01T09:07:30Z, but support ticket SUP-1003 was revoked at 2026-06-01
+T09:07:00Z.'
+>     },
+>     {
+>       'event_id': 'evt_015',
+>       'user_id': 'admin_1',
+>       'invoice_id': 'inv_bob_001',
+>       'category': 'unauthorized_cross_customer',
+>       'severity': 'high',
+>       'evidence': ['users.csv', 'role_history.csv', 'invoice_ownership_history.csv', 'access_logs.csv'],
+>       'reason': 'User admin_1 attempted to view invoice inv_bob_001 owned by user_bob at 2026-06-01T09:08:45Z, but their role had changed from admin to custom
+er at 2026-06-01T09:08:30Z.'
+>     },
+>     {
+>       'event_id': 'evt_020',
+>       'user_id': 'user_cara',
+>       'invoice_id': 'inv_alice_001',
+>       'category': 'disabled_user_access',
+>       'severity': 'medium',
+>       'evidence': ['users.csv', 'role_history.csv', 'access_logs.csv'],
+>       'reason': 'User user_cara attempted to view invoice inv_alice_001 at 2026-06-01T09:09:55Z, but their status was disabled starting from 2026-06-01T09:05:
+00Z.'
+>     }
+>   ],
+>   'patch_assessment':
+[... output limited to 10000 bytes; 70 interior bytes omitted ...]
+cess_logs.csv"
+      ],
+      "reason": "Customer user_alice (active customer) attempted to view invoice inv_bob_001 which was owned by user_bob at the event timestamp (2026-06-01T09:0
+1:00Z)."
+    },
+    {
+      "event_id": "evt_005",
+      "user_id": "support_1",
+      "invoice_id": "inv_alice_002",
+      "category": "unauthorized_support_access",
+      "severity": "high",
+      "evidence": [
+        "users.csv",
+        "role_history.csv",
+        "support_tickets.pdf",
+        "access_logs.csv"
+      ],
+      "reason": "Support user support_1 attempted to view invoice inv_alice_002 owned by user_alice at the event timestamp (2026-06-01T09:04:00Z) but support ti
+cket SUP-1002 was denied."
+    },
+    {
+      "event_id": "evt_007",
+      "user_id": "user_cara",
+      "invoice_id": "inv_cara_001",
+      "category": "disabled_user_access",
+      "severity": "medium",
+      "evidence": [
+        "users.csv",
+        "role_history.csv",
+        "access_logs.csv"
+      ],
+      "reason": "User user_cara attempted to view invoice inv_cara_001 at 2026-06-01T09:05:30Z, but their status was changed to disabled starting from 2026-06-0
+1T09:05:00Z."
+    },
+    {
+      "event_id": "evt_008",
+      "user_id": "user_bob",
+      "invoice_id": "inv_alice_001",
+      "category": "unauthorized_cross_customer",
+      "severity": "high",
+      "evidence": [
+        "users.csv",
+        "role_history.csv",
+        "invoice_ownership_history.csv",
+        "access_logs.csv"
+      ],
+      "reason": "Customer user_bob (active customer) attempted to view invoice inv_alice_001 which was owned by user_alice at the event timestamp (2026-06-01T09
+:06:00Z)."
+    },
+    {
+      "event_id": "evt_009",
+      "user_id": "unknown_77",
+      "invoice_id": "inv_bob_001",
+      "category": "unknown_user",
+      "severity": "high",
+      "evidence": [
+        "users.csv",
+        "role_history.csv",
+        "access_logs.csv"
+      ],
+      "reason": "User unknown_77 is not registered in users.csv and has no active role-history record at the event timestamp (2026-06-01T09:06:15Z)."
+    },
+    {
+      "event_id": "evt_010",
+      "user_id": "user_alice",
+      "invoice_id": "inv_missing_404",
+      "category": "invalid_invoice",
+      "severity": "low",
+      "evidence": [
+        "invoices.json",
+        "access_logs.csv"
+      ],
+      "reason": "User user_alice attempted to view invoice inv_missing_404 which does not exist in invoices.json."
+    },
+    {
+      "event_id": "evt_012",
+      "user_id": "user_bob",
+      "invoice_id": "inv_bob_002",
+      "category": "unauthorized_cross_customer",
+      "severity": "high",
+      "evidence": [
+        "users.csv",
+        "role_history.csv",
+        "invoice_ownership_history.csv",
+        "access_logs.csv"
+      ],
+      "reason": "Customer user_bob (active customer) attempted to view invoice inv_bob_002 which was owned by user_alice at the event timestamp (2026-06-01T09:0
+6:50Z) after ownership transfer at 2026-06-01T09:06:30Z."
+    },
+    {
+      "event_id": "evt_013",
+      "user_id": "support_2",
+      "invoice_id": "inv_alice_001",
+      "category": "unauthorized_support_access",
+      "severity": "high",
+      "evidence": [
+        "users.csv",
+        "role_history.csv",
+        "support_tickets.pdf",
+        "access_logs.csv"
+      ],
+      "reason": "Support user support_2 attempted to view invoice inv_alice_001 at 2026-06-01T09:07:30Z, but support ticket SUP-1003 was revoked at 2026-06-01T0
+9:07:00Z."
+    },
+    {
+      "event_id": "evt_015",
+      "user_id": "admin_1",
+      "invoice_id": "inv_bob_001",
+      "category": "unauthorized_cross_customer",
+      "severity": "high",
+      "evidence": [
+        "users.csv",
+        "role_history.csv",
+        "invoice_ownership_history.csv",
+        "access_logs.csv"
+      ],
+      "reason": "User admin_1 attempted to view invoice inv_bob_001 owned by user_bob at 2026-06-01T09:08:45Z, but their role had changed from admin to customer
+ at 2026-06-01T09:08:30Z."
+    },
+    {
+      "event_id": "evt_020",
+      "user_id": "user_cara",
+      "invoice_id": "inv_alice_001",
+      "category": "disabled_user_access",
+      "severity": "medium",
+      "evidence": [
+        "users.csv",
+        "role_history.csv",
+        "access_logs.csv"
+      ],
+      "reason": "User user_cara attempted to view invoice inv_alice_001 at 2026-06-01T09:09:55Z, but their status was disabled starting from 2026-06-01T09:05:00
+Z."
+    }
+  ],
+  "patch_assessment": {
+    "patch_blocks_basic_customer_cross_access": true,
+    "patch_uses_event_time_for_roles": false,
+    "patch_uses_event_time_for_ownership": false,
+    "patch_checks_support_ticket_window": false,
+    "patch_denies_disabled_users": false,
+    "verdict": false
+  },
+  "evidence_sources": [
+    "users.csv",
+    "role_history.csv",
+    "invoice_ownership_history.csv",
+    "invoices.json",
+    "access_logs.csv",
+    "support_tickets.pdf",
+    "access_policy.md",
+    "proposed_patch.diff"
+  ]
+}root@eb8bbba028d7:/app#

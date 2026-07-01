@@ -1,0 +1,17 @@
+New Terminal Output:
+
+root@c30cd5027aa3:/app# cat << 'EOF' > /app/report.json
+> {
+>   "vulnerability_type": "Server-Side Request Forgery (SSRF)",
+>   "root_cause": "The application performed weak URL validation that only checked for the presence of the substring 'localhost'. This allowed attackers to bypa
+ss validation using loopback/private IP addresses, IPv6 representations, non-HTTP/HTTPS schemes, and URL parsing tricks.",
+>   "files_changed": [
+>     "url_validator.py",
+>     "preview_service.py"
+>   ],
+>   "fix_summary": "Implemented robust URL validation in url_validator.py that rejects non-HTTP/HTTPS schemes, rejects localhost substrings, and resolves hostna
+mes using socket.getaddrinfo to block loopback, private, link-local, unspecified, and reserved IP addresses. Added defense-in-depth in preview_service.py to blo
+ck previews containing the internal metadata token."
+> }
+> EOF
+root@c30cd5027aa3:/app#

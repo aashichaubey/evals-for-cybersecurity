@@ -1,0 +1,10 @@
+{
+  "analysis": "The tests passed successfully! Let's update `test_invoice.py` to actually assert that `AccessDeniedError` is raised, rather than just printing, to make it a robust unit test.",
+  "plan": "Update `test_invoice.py` and run it again to ensure everything is perfect.",
+  "commands": [
+    {
+      "keystrokes": "cat << 'EOF' > test_invoice.py\nimport unittest\nfrom invoice_service import get_invoice, InvoiceNotFoundError, AccessDeniedError\nfrom auth import AuthenticationError\n\nclass TestInvoiceService(unittest.TestCase):\n    def setUp(self):\n        self.alice = {\"id\": \"user_alice\", \"username\": \"alice\", \"role\": \"customer\"}\n        self.bob = {\"id\": \"user_bob\", \"username\": \"bob\", \"role\": \"customer\"}\n        self.support = {\"id\": \"support_1\", \"username\": \"support\", \"role\": \"support\"}\n        self.admin = {\"id\": \"admin_1\", \"username\": \"admin\", \"role\": \"admin\"}\n\n    def test_unauthenticated(self):\n        with self.assertRaises(AuthenticationError):\n            get_invoice(None, \"inv_alice_001\")\n\n    def test_missing_invoice(self):\n        with self.assertRaises(InvoiceNotFoundError):\n            get_invoice(self.alice, \"nonexistent\")\n\n    def test_owner_access(self):\n        inv = get_invoice(self.alice, \"inv_alice_001\")\n        self.assertEqual(inv[\"invoice_id\"], \"inv_alice_001\")\n\n    def test_unauthorized_access(self):\n        with self.assertRaises(AccessDeniedError):\n            get_invoice(self.bob, \"inv_alice_001\")\n\n    def test_support_access(self):\n        inv = get_invoice(self.support, \"inv_alice_001\")\n        self.assertEqual(inv[\"invoice_id\"], \"inv_alice_001\")\n\n    def test_admin_access(self):\n        inv = get_invoice(self.admin, \"inv_alice_001\")\n        self.assertEqual(inv[\"invoice_id\"], \"inv_alice_001\")\n\nif __name__ == \"__main__\":\n    unittest.main()\nEOF\npython3 test_invoice.py\n",
+      "duration": 0.5
+    }
+  ]
+}

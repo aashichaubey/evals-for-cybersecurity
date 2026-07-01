@@ -1,0 +1,10 @@
+{
+  "analysis": "Ah! So `hostname` correctly resolves to `127.0.0.1`. That's extremely convenient.\nWait, let's also test other things. Let's list the kind of addresses we need to reject:\n- localhost\n- loopback (e.g., `127.0.0.1`, `127.x.y.z`, `::1`)\n- private network (e.g., `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`)\n- link-local (e.g., `169.254.0.0/16`, `fe80::/10`)\n- cloud metadata addresses (e.g., `169.254.169.254` - which is covered by link-local, but let's be absolutely sure)\n- Reject non-HTTP/HTTPS schemes such as `file://` and `ftp://`.\n- Reject URL tricks such as `https://example.com@127.0.0.1/admin`.\n\nLet's test what `urlparse` returns for different URLs. What if the hostname is an IP address? We can parse the hostname using `ipaddress` module in python. Let's see how `ipaddress.ip_address` behaves with various hosts.",
+  "plan": "I will run python3 to test the `ipaddress` module behavior.",
+  "commands": [
+    {
+      "keystrokes": "python3 -c \"import ipaddress; print(ipaddress.ip_address('127.0.0.1').is_loopback)\"\n",
+      "duration": 0.5
+    }
+  ]
+}

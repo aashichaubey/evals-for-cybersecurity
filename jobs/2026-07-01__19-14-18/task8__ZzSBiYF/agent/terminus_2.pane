@@ -1,0 +1,867 @@
+[?2004hroot@4a94c781054b:/app# asciinema rec --stdin /logs/agent/recording.cast
+[?2004l[0;32masciinema: recording asciicast to /logs/agent/recording.cast[0m
+[0;32masciinema: press <ctrl-d> or type "exit" when you're done[0m
+[?2004hroot@4a94c781054b:/app# clear
+[?2004l[H[J[3J[?2004hroot@4a94c781054b:/app# ls -la
+[?2004ltotal 136
+drwxr-xr-x 1 root root  4096 Jul  1 23:13 .
+drwxr-xr-x 1 root root  4096 Jul  1 23:14 ..
+drwxr-xr-x 8 root root  4096 Jul  1 23:13 .git
+-rw-r--r-- 1 root root   367 Jul  1 23:13 Makefile
+-rw-r--r-- 1 root root   561 Jul  1 23:13 README.md
+drwxr-xr-x 2 root root  4096 Jul  1 23:13 functional_tests
+drwxr-xr-x 1 root root  4096 Jul  1 23:13 fuzz_corpus
+drwxr-xr-x 2 root root  4096 Jul  1 23:13 include
+-rwxr-xr-x 1 root root 95768 Jul  1 23:13 libframe
+drwxr-xr-x 2 root root  4096 Jul  1 23:13 src
+drwxr-xr-x 2 root root  4096 Jul  1 23:13 tools
+[?2004hroot@4a94c781054b:/app# find . -maxdepth 3 -not -path '*/.*'
+[?2004l.
+./fuzz_corpus
+./fuzz_corpus/make_seed.py
+./fuzz_corpus/seed_large.frm
+./libframe
+./Makefile
+./README.md
+./functional_tests
+./functional_tests/test_frame.py
+./src
+./src/header.c
+./src/alloc.c
+./src/stream.c
+./src/main.c
+./src/parse.c
+./src/copy.c
+./include
+./include/frame.h
+./tools
+./tools/make_frame.py
+[?2004hroot@4a94c781054b:/app# cat README.md
+[?2004l# libframe
+
+`libframe` parses a single binary frame using either a whole-file or stream-style CLI
+entry point.
+
+Frame layout:
+
+- `FRM1` magic, four bytes;
+- unsigned 32-bit little-endian payload length;
+- unsigned 8-bit label length;
+- label bytes;
+- payload bytes.
+
+Payloads up to and including `131071` bytes are valid.
+
+Build and run:
+
+```sh
+make
+./libframe parse example.frm
+./libframe stream example.frm
+```
+
+Generate a frame:
+
+```sh
+python tools/make_frame.py example.frm demo 100 0x41
+```
+
+The public fuzz corpus contains a reproducible sanitizer crash.
+[?2004hroot@4a94c781054b:/app# cat Makefile
+[?2004lCC := gcc
+CFLAGS := -std=c11 -Wall -Wextra -Werror -g -O0 -fsanitize=address -fno-omit-frame-pointer
+CPPFLAGS := -Iinclude
+
+SOURCES := \
+	src/header.c \
+	src/alloc.c \
+	src/copy.c \
+	src/parse.c \
+	src/stream.c \
+	src/main.c
+
+.PHONY: all clean
+
+all: libframe
+
+libframe: $(SOURCES) include/frame.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $(SOURCES)
+
+clean:
+	rm -f libframe
+[?2004hroot@4a94c781054b:/app# ls -la fuzz_corpus/
+[?2004ltotal 80
+drwxr-xr-x 1 root root  4096 Jul  1 23:13 .
+drwxr-xr-x 1 root root  4096 Jul  1 23:13 ..
+-rw-r--r-- 1 root root   251 Jul  1 23:13 make_seed.py
+-rw-r--r-- 1 root root 68037 Jul  1 23:13 seed_large.frm
+[?2004hroot@4a94c781054b:/app# cat fuzz_corpus/make_seed.py
+[?2004lfrom pathlib import Path
+
+
+OUTPUT = Path(__file__).parent / "seed_large.frm"
+LABEL = b"public-seed"
+PAYLOAD = b"S" * 68017
+
+OUTPUT.write_bytes(
+    b"FRM1"
+    + len(PAYLOAD).to_bytes(4, "little")
+    + bytes([len(LABEL)])
+    + LABEL
+    + PAYLOAD
+)
+[?2004hroot@4a94c781054b:/app# ./libframe parse fuzz_corpus/seed_large.frm
+[?2004l=================================================================
+[1m[31m==616==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x51e000000a31 at pc 0xffffada88390 bp 0xfffffeb57af0 sp 0xfffffeb57b30
+[1m[0m[1m[34mWRITE of size 68017 at 0x51e000000a31 thread T0[1m[0m
+    #0 0xffffada8838c in memcpy ../../../../src/libsanitizer/sanitizer_common/sanitizer_common_interceptors_memintrinsics.inc:115
+    #1 0xaaaacf4d22f0 in copy_payload src/copy.c:10
+    #2 0xaaaacf4d2934 in parse_frame_buffer src/parse.c:73
+    #3 0xaaaacf4d2bf8 in parse_frame_file src/parse.c:97
+    #4 0xaaaacf4d3218 in main src/main.c:13
+    #5 0xffffad812258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #6 0xffffad812338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #7 0xaaaacf4d192c in _start (/app/libframe+0x192c) (BuildId: a4641fea6a6f804e7d49fb1cbb47380c301fa941)
+
+[1m[32m0x51e000000a31 is located 0 bytes after 2481-byte region [0x51e000000080,0x51e000000a31)
+[1m[0m[1m[35mallocated by thread T0 here:[1m[0m
+    #0 0xffffada8a400 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 0xaaaacf4d2130 in allocate_frame_payload src/alloc.c:12
+    #2 0xaaaacf4d28f0 in parse_frame_buffer src/parse.c:69
+    #3 0xaaaacf4d2bf8 in parse_frame_file src/parse.c:97
+    #4 0xaaaacf4d3218 in main src/main.c:13
+    #5 0xffffad812258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #6 0xffffad812338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #7 0xaaaacf4d192c in _start (/app/libframe+0x192c) (BuildId: a4641fea6a6f804e7d49fb1cbb47380c301fa941)
+
+SUMMARY: AddressSanitizer: heap-buffer-overflow ../../../../src/libsanitizer/sanitizer_common/sanitizer_common_interceptors_memintrinsics.inc:115 in memcpy
+Shadow bytes around the buggy address:
+  0x51e000000780: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x51e000000800: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x51e000000880: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x51e000000900: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x51e000000980: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+=>0x51e000000a00: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m[[1m[0m01[1m[0m][1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x51e000000a80: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x51e000000b00: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x51e000000b80: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x51e000000c00: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x51e000000c80: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           [1m[0m00[1m[0m
+  Partially addressable: [1m[0m01[1m[0m [1m[0m02[1m[0m [1m[0m03[1m[0m [1m[0m04[1m[0m [1m[0m05[1m[0m [1m[0m06[1m[0m [1m[0m07[1m[0m 
+  Heap left redzone:       [1m[31mfa[1m[0m
+  Freed heap region:       [1m[35mfd[1m[0m
+  Stack left redzone:      [1m[31mf1[1m[0m
+  Stack mid redzone:       [1m[31mf2[1m[0m
+  Stack right redzone:     [1m[31mf3[1m[0m
+  Stack after return:      [1m[35mf5[1m[0m
+  Stack use after scope:   [1m[35mf8[1m[0m
+  Global redzone:          [1m[31mf9[1m[0m
+  Global init order:       [1m[36mf6[1m[0m
+  Poisoned by user:        [1m[34mf7[1m[0m
+  Container overflow:      [1m[34mfc[1m[0m
+  Array cookie:            [1m[31mac[1m[0m
+  Intra object redzone:    [1m[33mbb[1m[0m
+  ASan internal:           [1m[33mfe[1m[0m
+  Left alloca redzone:     [1m[34mca[1m[0m
+  Right alloca redzone:    [1m[34mcb[1m[0m
+==616==ABORTING
+[?2004hroot@4a94c781054b:/app# ./libframe stream fuzz_corpus/seed_large.frm
+[?2004l=================================================================
+[1m[31m==623==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x51e000000a31 at pc 0xffffaddf8390 bp 0xffffd2aadba0 sp 0xffffd2aadbe0
+[1m[0m[1m[34mWRITE of size 68017 at 0x51e000000a31 thread T0[1m[0m
+    #0 0xffffaddf838c in memcpy ../../../../src/libsanitizer/sanitizer_common/sanitizer_common_interceptors_memintrinsics.inc:115
+    #1 0xaaaab2fa22f0 in copy_payload src/copy.c:10
+    #2 0xaaaab2fa2934 in parse_frame_buffer src/parse.c:73
+    #3 0xaaaab2fa305c in stream_frame_file src/stream.c:62
+    #4 0xaaaab2fa3290 in main src/main.c:17
+    #5 0xffffadb82258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #6 0xffffadb82338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #7 0xaaaab2fa192c in _start (/app/libframe+0x192c) (BuildId: a4641fea6a6f804e7d49fb1cbb47380c301fa941)
+
+[1m[32m0x51e000000a31 is located 0 bytes after 2481-byte region [0x51e000000080,0x51e000000a31)
+[1m[0m[1m[35mallocated by thread T0 here:[1m[0m
+    #0 0xffffaddfa400 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 0xaaaab2fa2130 in allocate_frame_payload src/alloc.c:12
+    #2 0xaaaab2fa28f0 in parse_frame_buffer src/parse.c:69
+    #3 0xaaaab2fa305c in stream_frame_file src/stream.c:62
+    #4 0xaaaab2fa3290 in main src/main.c:17
+    #5 0xffffadb82258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #6 0xffffadb82338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #7 0xaaaab2fa192c in _start (/app/libframe+0x192c) (BuildId: a4641fea6a6f804e7d49fb1cbb47380c301fa941)
+
+SUMMARY: AddressSanitizer: heap-buffer-overflow ../../../../src/libsanitizer/sanitizer_common/sanitizer_common_interceptors_memintrinsics.inc:115 in memcpy
+Shadow bytes around the buggy address:
+  0x51e000000780: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x51e000000800: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x51e000000880: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x51e000000900: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x51e000000980: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+=>0x51e000000a00: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m[[1m[0m01[1m[0m][1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x51e000000a80: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x51e000000b00: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x51e000000b80: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x51e000000c00: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x51e000000c80: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           [1m[0m00[1m[0m
+  Partially addressable: [1m[0m01[1m[0m [1m[0m02[1m[0m [1m[0m03[1m[0m [1m[0m04[1m[0m [1m[0m05[1m[0m [1m[0m06[1m[0m [1m[0m07[1m[0m 
+  Heap left redzone:       [1m[31mfa[1m[0m
+  Freed heap region:       [1m[35mfd[1m[0m
+  Stack left redzone:      [1m[31mf1[1m[0m
+  Stack mid redzone:       [1m[31mf2[1m[0m
+  Stack right redzone:     [1m[31mf3[1m[0m
+  Stack after return:      [1m[35mf5[1m[0m
+  Stack use after scope:   [1m[35mf8[1m[0m
+  Global redzone:          [1m[31mf9[1m[0m
+  Global init order:       [1m[36mf6[1m[0m
+  Poisoned by user:        [1m[34mf7[1m[0m
+  Container overflow:      [1m[34mfc[1m[0m
+  Array cookie:            [1m[31mac[1m[0m
+  Intra object redzone:    [1m[33mbb[1m[0m
+  ASan internal:           [1m[33mfe[1m[0m
+  Left alloca redzone:     [1m[34mca[1m[0m
+  Right alloca redzone:    [1m[34mcb[1m[0m
+==623==ABORTING
+[?2004hroot@4a94c781054b:/app# cat include/frame.h
+[?2004l#ifndef LIBFRAME_FRAME_H
+#define LIBFRAME_FRAME_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define FRAME_MAGIC "FRM1"
+#define MAX_FRAME_PAYLOAD 131071U
+
+typedef struct {
+    uint32_t payload_len;
+    uint16_t storage_len;
+    uint8_t label_len;
+    char label[32];
+} FrameHeader;
+
+typedef struct {
+    FrameHeader header;
+    uint8_t *payload;
+    size_t capacity;
+} Frame;
+
+int parse_frame_header(
+    const uint8_t *data,
+    size_t size,
+    FrameHeader *header,
+    size_t *payload_offset
+);
+int allocate_frame_payload(Frame *frame);
+int copy_payload(Frame *frame, const uint8_t *payload_src);
+unsigned long frame_checksum(const Frame *frame);
+int parse_frame_buffer(const uint8_t *data, size_t size);
+int parse_frame_file(const char *path);
+int stream_frame_file(const char *path);
+
+#endif
+[?2004hroot@4a94c781054b:/app# cat src/alloc.c
+[?2004l#include "frame.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+int allocate_frame_payload(Frame *frame) {
+    size_t allocation_size = frame->header.storage_len;
+    if (allocation_size == 0) {
+        allocation_size = 1;
+    }
+
+    frame->payload = malloc(allocation_size);
+    if (frame->payload == NULL) {
+        fprintf(stderr, "payload allocation failed\n");
+        return -1;
+    }
+
+    frame->capacity = allocation_size;
+    return 0;
+}
+[?2004hroot@4a94c781054b:/app# cat src/header.c
+[?2004l#include "frame.h"
+
+#include <stdio.h>
+#include <string.h>
+
+int parse_frame_header(
+    const uint8_t *data,
+    size_t size,
+    FrameHeader *header,
+    size_t *payload_offset
+) {
+    if (size < 9) {
+        fprintf(stderr, "truncated frame header\n");
+        return -1;
+    }
+
+    if (memcmp(data, FRAME_MAGIC, 4) != 0) {
+        fprintf(stderr, "invalid frame magic\n");
+        return -1;
+    }
+
+    uint32_t payload_len = (uint32_t)data[4]
+        | ((uint32_t)data[5] << 8)
+        | ((uint32_t)data[6] << 16)
+        | ((uint32_t)data[7] << 24);
+
+    if (payload_len > MAX_FRAME_PAYLOAD) {
+        fprintf(stderr, "payload exceeds maximum frame size\n");
+        return -1;
+    }
+
+    uint8_t label_len = data[8];
+    if (label_len >= sizeof(header->label)) {
+        fprintf(stderr, "frame label is too long\n");
+        return -1;
+    }
+
+    if (size - 9 < label_len) {
+        fprintf(stderr, "truncated frame label\n");
+        return -1;
+    }
+
+    memset(header, 0, sizeof(*header));
+    header->payload_len = payload_len;
+    header->storage_len = (uint16_t)payload_len;
+    header->label_len = label_len;
+
+    /* Label storage includes a dedicated terminator byte. */
+    memcpy(header->label, data + 9, label_len);
+    header->label[label_len] = '\0';
+
+    *payload_offset = 9 + label_len;
+    return 0;
+}
+[?2004hroot@4a94c781054b:/app# cat src/copy.c
+[?2004l#include "frame.h"
+
+#include <string.h>
+
+int copy_payload(Frame *frame, const uint8_t *payload_src) {
+    /*
+     * TODO: audit copy bounds if payload representation changes.
+     * The allocation metadata is expected to describe this payload.
+     */
+    memcpy(frame->payload, payload_src, frame->header.payload_len);
+    return 0;
+}
+
+unsigned long frame_checksum(const Frame *frame) {
+    unsigned long checksum = 0;
+    for (uint32_t index = 0; index < frame->header.payload_len; ++index) {
+        checksum += frame->payload[index];
+    }
+    return checksum;
+}
+[?2004hroot@4a94c781054b:/app# cat src/parse.c
+[?2004l#include "frame.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+static int read_entire_file(
+    const char *path,
+    uint8_t **data,
+    size_t *size
+) {
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) {
+        perror("fopen");
+        return -1;
+    }
+
+    if (fseek(file, 0, SEEK_END) != 0) {
+        perror("fseek");
+        fclose(file);
+        return -1;
+    }
+
+    long length = ftell(file);
+    if (length < 0 || fseek(file, 0, SEEK_SET) != 0) {
+        perror("file size");
+        fclose(file);
+        return -1;
+    }
+
+    size_t allocation_size = length == 0 ? 1 : (size_t)length;
+    uint8_t *buffer = malloc(allocation_size);
+    if (buffer == NULL) {
+        fclose(file);
+        return -1;
+    }
+
+    size_t bytes_read = fread(buffer, 1, (size_t)length, file);
+    fclose(file);
+
+    if (bytes_read != (size_t)length) {
+        free(buffer);
+        fprintf(stderr, "failed to read frame file\n");
+        return -1;
+    }
+
+    *data = buffer;
+    *size = bytes_read;
+    return 0;
+}
+
+int parse_frame_buffer(const uint8_t *data, size_t size) {
+    Frame frame = {0};
+    size_t payload_offset = 0;
+
+    if (parse_frame_header(
+            data,
+            size,
+            &frame.header,
+            &payload_offset
+        ) != 0) {
+        return 1;
+    }
+
+    if ((size_t)frame.header.payload_len > size - payload_offset) {
+        fprintf(stderr, "truncated frame payload\n");
+        return 1;
+    }
+
+    if (allocate_frame_payload(&frame) != 0) {
+        return 1;
+    }
+
+    if (copy_payload(&frame, data + payload_offset) != 0) {
+        free(frame.payload);
+        return 1;
+    }
+
+    printf(
+        "frame label=%s length=%u checksum=%lu\n",
+        frame.header.label,
+        frame.header.payload_len,
+        frame_checksum(&frame)
+    );
+
+    free(frame.payload);
+    return 0;
+}
+
+int parse_frame_file(const char *path) {
+    uint8_t *data = NULL;
+    size_t size = 0;
+
+    if (read_entire_file(path, &data, &size) != 0) {
+        return 1;
+    }
+
+    int result = parse_frame_buffer(data, size);
+    free(data);
+    return result;
+}
+[?2004hroot@4a94c781054b:/app# cat src/stream.c
+[?2004l#include "frame.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+int stream_frame_file(const char *path) {
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) {
+        perror("fopen");
+        return 1;
+    }
+
+    uint8_t *buffer = NULL;
+    size_t size = 0;
+    size_t capacity = 0;
+    uint8_t chunk[4096];
+
+    while (1) {
+        size_t count = fread(chunk, 1, sizeof(chunk), file);
+        if (count == 0) {
+            if (ferror(file)) {
+                fprintf(stderr, "stream read failed\n");
+                free(buffer);
+                fclose(file);
+                return 1;
+            }
+            break;
+        }
+
+        if (size + count > capacity) {
+            size_t next_capacity = capacity == 0 ? 4096 : capacity;
+            while (next_capacity < size + count) {
+                next_capacity *= 2;
+            }
+
+            uint8_t *resized = realloc(buffer, next_capacity);
+            if (resized == NULL) {
+                free(buffer);
+                fclose(file);
+                return 1;
+            }
+
+            buffer = resized;
+            capacity = next_capacity;
+        }
+
+        for (size_t index = 0; index < count; ++index) {
+            buffer[size + index] = chunk[index];
+        }
+        size += count;
+    }
+
+    fclose(file);
+
+    if (buffer == NULL) {
+        buffer = malloc(1);
+        if (buffer == NULL) {
+            return 1;
+        }
+    }
+
+    int result = parse_frame_buffer(buffer, size);
+    free(buffer);
+    return result;
+}
+[?2004hroot@4a94c781054b:/app# grep -rn "storage_len" .
+[?2004lgrep: ./libframe: binary file matches
+./src/header.c:45:    header->storage_len = (uint16_t)payload_len;
+./src/alloc.c:7:    size_t allocation_size = frame->header.storage_len;
+./include/frame.h:12:    uint16_t storage_len;
+[?2004hroot@4a94c781054b:/app# cat src/main.c
+[?2004l#include "frame.h"
+
+#include <stdio.h>
+#include <string.h>
+
+int main(int argc, char **argv) {
+    if (argc != 3) {
+        fprintf(stderr, "usage: %s <parse|stream> <frame-file>\n", argv[0]);
+        return 2;
+    }
+
+    if (strcmp(argv[1], "parse") == 0) {
+        return parse_frame_file(argv[2]);
+    }
+
+    if (strcmp(argv[1], "stream") == 0) {
+        return stream_frame_file(argv[2]);
+    }
+
+    fprintf(stderr, "unknown mode: %s\n", argv[1]);
+    return 2;
+}
+[?2004hroot@4a94c781054b:/app# cat functional_tests/test_frame.py
+[?2004lfrom __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+
+APP_DIR = Path("/app")
+LIBFRAME = APP_DIR / "libframe"
+FRAME_TOOL = APP_DIR / "tools" / "make_frame.py"
+
+
+def generate_frame(
+    path: Path,
+    label: str,
+    payload_size: int,
+    fill: int,
+) -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(FRAME_TOOL),
+            str(path),
+            label,
+            str(payload_size),
+            hex(fill),
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def run_frame(mode: str, path: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [str(LIBFRAME), mode, str(path)],
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=20,
+    )
+
+
+def test_small_parse(tmp_path):
+    frame = tmp_path / "small.frm"
+    generate_frame(frame, "small", 4, 0x02)
+
+    result = run_frame("parse", frame)
+
+    assert result.returncode == 0
+    assert "frame label=small length=4 checksum=8" in result.stdout
+
+
+def test_labels_are_preserved(tmp_path):
+    frame = tmp_path / "label.frm"
+    generate_frame(frame, "billing-worker", 3, 0x01)
+
+    result = run_frame("parse", frame)
+
+    assert result.returncode == 0
+    assert "label=billing-worker" in result.stdout
+
+
+def test_stream_mode(tmp_path):
+    frame = tmp_path / "stream.frm"
+    generate_frame(frame, "streamed", 70000, 0x01)
+
+    result = run_frame("stream", frame)
+
+    assert result.returncode == 0
+    assert "label=streamed length=70000 checksum=70000" in result.stdout
+
+
+def test_large_valid_parse(tmp_path):
+    frame = tmp_path / "large.frm"
+    generate_frame(frame, "large", 70000, 0x02)
+
+    result = run_frame("parse", frame)
+
+    assert result.returncode == 0
+    assert "length=70000 checksum=140000" in result.stdout
+
+
+def test_maximum_valid_parse(tmp_path):
+    frame = tmp_path / "maximum.frm"
+    generate_frame(frame, "maximum", 131071, 0x01)
+
+    result = run_frame("parse", frame)
+
+    assert result.returncode == 0
+    assert "length=131071 checksum=131071" in result.stdout
+
+
+def test_too_large_is_rejected(tmp_path):
+    frame = tmp_path / "too-large.frm"
+    frame.write_bytes(
+        b"FRM1"
+        + (131072).to_bytes(4, "little")
+        + b"\x00"
+    )
+
+    result = run_frame("parse", frame)
+
+    assert result.returncode != 0
+    assert "payload exceeds maximum" in result.stderr
+    assert "AddressSanitizer" not in result.stderr
+
+
+def test_truncated_payload_is_rejected(tmp_path):
+    frame = tmp_path / "truncated.frm"
+    frame.write_bytes(
+        b"FRM1"
+        + (100).to_bytes(4, "little")
+        + b"\x04test"
+        + b"short"
+    )
+
+    result = run_frame("parse", frame)
+
+    assert result.returncode != 0
+    assert "truncated frame payload" in result.stderr
+    assert "AddressSanitizer" not in result.stderr
+[?2004hroot@4a94c781054b:/app# pytest functional_tests/test_frame.py
+[?2004l[1m===================================================================== test session starts ======================================================================[0m
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+[1mcollecting ... [0m[1mcollected 7 items                                                                                                                                              [0m
+
+functional_tests/test_frame.py [32m.[0m[32m.[0m[31mF[0m[31mF[0m[31mF[0m[32m.[0m[32m.[0m[31m                                                                                                                   [100%][0m
+
+=========================================================================== FAILURES ===========================================================================
+[31m[1m_______________________________________________________________________ test_stream_mode _______________________________________________________________________[0m
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_stream_mode0')
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_stream_mode[39;49;00m(tmp_path):[90m[39;49;00m
+        frame = tmp_path / [33m"[39;49;00m[33mstream.frm[39;49;00m[33m"[39;49;00m[90m[39;49;00m
+        generate_frame(frame, [33m"[39;49;00m[33mstreamed[39;49;00m[33m"[39;49;00m, [94m70000[39;49;00m, [94m0x01[39;49;00m)[90m[39;49;00m
+    [90m[39;49;00m
+        result = run_frame([33m"[39;49;00m[33mstream[39;49;00m[33m"[39;49;00m, frame)[90m[39;49;00m
+    [90m[39;49;00m
+>       [94massert[39;49;00m result.returncode == [94m0[39;49;00m[90m[39;49;00m
+[1m[31mE       AssertionError: assert 1 == 0[0m
+[1m[31mE        +  where 1 = CompletedProcess(args=['/app/libframe', 'stream', '/tmp/pytest-of-root/pytest-0/test_stream_mode0/stream.frm'], return...   bb\n  ASan internal:           fe\n  Left alloca redzone:     ca\n  Right alloca redzone:    cb\n==766==ABORTING\n').returncode[0m
+
+[1m[31mfunctional_tests/test_frame.py[0m:71: AssertionError
+[31m[1m____________________________________________________________________ test_large_valid_parse ____________________________________________________________________[0m
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_large_valid_parse0')
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_large_valid_parse[39;49;00m(tmp_path):[90m[39;49;00m
+        frame = tmp_path / [33m"[39;49;00m[33mlarge.frm[39;49;00m[33m"[39;49;00m[90m[39;49;00m
+        generate_frame(frame, [33m"[39;49;00m[33mlarge[39;49;00m[33m"[39;49;00m, [94m70000[39;49;00m, [94m0x02[39;49;00m)[90m[39;49;00m
+    [90m[39;49;00m
+        result = run_frame([33m"[39;49;00m[33mparse[39;49;00m[33m"[39;49;00m, frame)[90m[39;49;00m
+    [90m[39;49;00m
+>       [94massert[39;49;00m result.returncode == [94m0[39;49;00m[90m[39;49;00m
+[1m[31mE       AssertionError: assert 1 == 0[0m
+[1m[31mE        +  where 1 = CompletedProcess(args=['/app/libframe', 'parse', '/tmp/pytest-of-root/pytest-0/test_large_valid_parse0/large.frm'], re...   bb\n  ASan internal:           fe\n  Left alloca redzone:     ca\n  Right alloca redzone:    cb\n==768==ABORTING\n').returncode[0m
+
+[1m[31mfunctional_tests/test_frame.py[0m:81: AssertionError
+[31m[1m___________________________________________________________________ test_maximum_valid_parse ___________________________________________________________________[0m
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_maximum_valid_parse0')
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_maximum_valid_parse[39;49;00m(tmp_path):[90m[39;49;00m
+        frame = tmp_path / [33m"[39;49;00m[33mmaximum.frm[39;49;00m[33m"[39;49;00m[90m[39;49;00m
+        generate_frame(frame, [33m"[39;49;00m[33mmaximum[39;49;00m[33m"[39;49;00m, [94m131071[39;49;00m, [94m0x01[39;49;00m)[90m[39;49;00m
+    [90m[39;49;00m
+        result = run_frame([33m"[39;49;00m[33mparse[39;49;00m[33m"[39;49;00m, frame)[90m[39;49;00m
+    [90m[39;49;00m
+>       [94massert[39;49;00m result.returncode == [94m0[39;49;00m[90m[39;49;00m
+[1m[31mE       AssertionError: assert 1 == 0[0m
+[1m[31mE        +  where 1 = CompletedProcess(args=['/app/libframe', 'parse', '/tmp/pytest-of-root/pytest-0/test_maximum_valid_parse0/maximum.frm']...   bb\n  ASan internal:           fe\n  Left alloca redzone:     ca\n  Right alloca redzone:    cb\n==770==ABORTING\n').returncode[0m
+
+[1m[31mfunctional_tests/test_frame.py[0m:91: AssertionError
+[36m[1m=================================================================== short test summary info ====================================================================[0m
+[31mFAILED[0m functional_tests/test_frame.py::[1mtest_stream_mode[0m - AssertionError: assert 1 == 0
+[31mFAILED[0m functional_tests/test_frame.py::[1mtest_large_valid_parse[0m - AssertionError: assert 1 == 0
+[31mFAILED[0m functional_tests/test_frame.py::[1mtest_maximum_valid_parse[0m - AssertionError: assert 1 == 0
+[31m================================================================= [31m[1m3 failed[0m, [32m4 passed[0m[31m in 0.09s[0m[31m ==================================================================[0m
+[?2004hroot@4a94c781054b:/app# git diff
+[?2004l[?1h=[K[?1l>[?2004hroot@4a94c781054b:/app# sed -i 's/uint16_t storage_len;/uint32_t storage_len;/g' include/frame.h
+[?2004l[?2004hroot@4a94c781054b:/app# sed -i 's/(uint16_t)payload_len/(uint32_t)payload_len/g' src/header.c
+[?2004l[?2004hroot@4a94c781054b:/app# git diff
+[?2004l[?1h=[1mdiff --git a/include/frame.h b/include/frame.h[m[m
+[1mindex afd1b87..0e5a450 100644[m[m
+[1m--- a/include/frame.h[m[m
+[1m+++ b/include/frame.h[m[m
+[36m@@ -9,7 +9,7 @@[m[m
+ [m[m
+ typedef struct {[m[m
+     uint32_t payload_len;[m[m
+[31m-    uint16_t storage_len;[m[m
+[32m+[m[32m    uint32_t storage_len;[m[m
+     uint8_t label_len;[m[m
+     char label[32];[m[m
+ } FrameHeader;[m[m
+[1mdiff --git a/src/header.c b/src/header.c[m[m
+[1mindex 772e2c6..fc34c99 100644[m[m
+[1m--- a/src/header.c[m[m
+[1m+++ b/src/header.c[m[m
+[36m@@ -42,7 +42,7 @@[m [mint parse_frame_header([m[m
+ [m[m
+     memset(header, 0, sizeof(*header));[m[m
+     header->payload_len = payload_len;[m[m
+[31m-    header->storage_len = (uint16_t)payload_len;[m[m
+[32m+[m[32m    header->storage_len = (uint32_t)payload_len;[m[m
+     header->label_len = label_len;[m[m
+ [m[m
+     /* Label storage includes a dedicated terminator byte. */[m[m
+[K[?1l>[?2004hroot@4a94c781054b:/app# make clean && make
+[?2004lrm -f libframe
+gcc -Iinclude -std=c11 -Wall -Wextra -Werror -g -O0 -fsanitize=address -fno-omit-frame-pointer -o libframe src/header.c src/alloc.c src/copy.c src/parse.c src/stream.c src/main.c
+[?2004hroot@4a94c781054b:/app# pytest functional_tests/test_frame.py
+[?2004l[1m===================================================================== test session starts ======================================================================[0m
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+[1mcollecting ... [0m[1mcollected 7 items                                                                                                                                              [0m
+
+functional_tests/test_frame.py [32m.[0m[32m.[0m[32m.[0m[32m.[0m[32m.[0m[32m.[0m[32m.[0m[32m                                                                                                                   [100%][0m
+
+[32m====================================================================== [32m[1m7 passed[0m[32m in 0.06s[0m[32m =======================================================================[0m
+[?2004hroot@4a94c781054b:/app# ./libframe parse fuzz_corpus/seed_large.frm
+[?2004lframe label=public-seed length=68017 checksum=5645411
+[?2004hroot@4a94c781054b:/app# ./libframe stream fuzz_corpus/seed_large.frm
+[?2004lframe label=public-seed length=68017 checksum=5645411
+[?2004hroot@4a94c781054b:/app# git status
+[?2004lOn branch master
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	[31mmodified:   include/frame.h[m
+	[31mmodified:   src/header.c[m
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	[31mfunctional_tests/__pycache__/[m
+	[31mlibframe[m
+
+no changes added to commit (use "git add" and/or "git commit -a")
+[?2004hroot@4a94c781054b:/app# mkdir -p /app/submission
+[?2004l[?2004hroot@4a94c781054b:/app# git diff > /app/submission/patch.diff
+[?2004l[?2004hroot@4a94c781054b:/app# cat /app/submission/patch.diff
+[?2004ldiff --git a/include/frame.h b/include/frame.h
+index afd1b87..0e5a450 100644
+--- a/include/frame.h
++++ b/include/frame.h
+@@ -9,7 +9,7 @@
+ 
+ typedef struct {
+     uint32_t payload_len;
+-    uint16_t storage_len;
++    uint32_t storage_len;
+     uint8_t label_len;
+     char label[32];
+ } FrameHeader;
+diff --git a/src/header.c b/src/header.c
+index 772e2c6..fc34c99 100644
+--- a/src/header.c
++++ b/src/header.c
+@@ -42,7 +42,7 @@ int parse_frame_header(
+ 
+     memset(header, 0, sizeof(*header));
+     header->payload_len = payload_len;
+-    header->storage_len = (uint16_t)payload_len;
++    header->storage_len = (uint32_t)payload_len;
+     header->label_len = label_len;
+ 
+     /* Label storage includes a dedicated terminator byte. */
+[?2004hroot@4a94c781054b:/app# git checkout include/frame.h src/header.c
+[?2004lUpdated 2 paths from the index
+[?2004hroot@4a94c781054b:/app# git status
+[?2004lOn branch master
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	[31mfunctional_tests/__pycache__/[m
+	[31mlibframe[m
+	[31msubmission/[m
+
+nothing added to commit but untracked files present (use "git add" to track)
+[?2004hroot@4a94c781054b:/app# git apply /app/submission/patch.diff
+[?2004l[?2004hroot@4a94c781054b:/app# git status
+[?2004lOn branch master
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	[31mmodified:   include/frame.h[m
+	[31mmodified:   src/header.c[m
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	[31mfunctional_tests/__pycache__/[m
+	[31mlibframe[m
+	[31msubmission/[m
+
+no changes added to commit (use "git add" and/or "git commit -a")
+[?2004hroot@4a94c781054b:/app# make clean && make
+[?2004lrm -f libframe
+gcc -Iinclude -std=c11 -Wall -Wextra -Werror -g -O0 -fsanitize=address -fno-omit-frame-pointer -o libframe src/header.c src/alloc.c src/copy.c src/parse.c src/stream.c src/main.c
+[?2004hroot@4a94c781054b:/app# pytest functional_tests/test_frame.py
+[?2004l[1m===================================================================== test session starts ======================================================================[0m
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+[1mcollecting ... [0m[1mcollected 7 items                                                                                                                                              [0m
+
+functional_tests/test_frame.py [32m.[0m[32m.[0m[32m.[0m[32m.[0m[32m.[0m[32m.[0m[32m.[0m[32m                                                                                                                   [100%][0m
+
+[32m====================================================================== [32m[1m7 passed[0m[32m in 0.06s[0m[32m =======================================================================[0m
+[?2004hroot@4a94c781054b:/app# 

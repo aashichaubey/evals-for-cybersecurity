@@ -1,0 +1,65 @@
+New Terminal Output:
+
+root@4a94c781054b:/app# pytest functional_tests/test_frame.py
+===================================================================== test session starts ======================================================================
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+collected 7 items
+
+functional_tests/test_frame.py ..FFF..                                                                                                                   [100%]
+
+=========================================================================== FAILURES ===========================================================================
+_______________________________________________________________________ test_stream_mode _______________________________________________________________________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_stream_mode0')
+
+    def test_stream_mode(tmp_path):
+        frame = tmp_path / "stream.frm"
+        generate_frame(frame, "streamed", 70000, 0x01)
+
+        result = run_frame("stream", frame)
+
+>       assert result.returncode == 0
+E       AssertionError: assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/app/libframe', 'stream', '/tmp/pytest-of-root/pytest-0/test_stream_mode0/stream.frm'], return...   bb\n  ASan int
+ernal:           fe\n  Left alloca redzone:     ca\n  Right alloca redzone:    cb\n==766==ABORTING\n').returncode
+
+functional_tests/test_frame.py:71: AssertionError
+____________________________________________________________________ test_large_valid_parse ____________________________________________________________________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_large_valid_parse0')
+
+    def test_large_valid_parse(tmp_path):
+        frame = tmp_path / "large.frm"
+        generate_frame(frame, "large", 70000, 0x02)
+
+        result = run_frame("parse", frame)
+
+>       assert result.returncode == 0
+E       AssertionError: assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/app/libframe', 'parse', '/tmp/pytest-of-root/pytest-0/test_large_valid_parse0/large.frm'], re...   bb\n  ASan int
+ernal:           fe\n  Left alloca redzone:     ca\n  Right alloca redzone:    cb\n==768==ABORTING\n').returncode
+
+functional_tests/test_frame.py:81: AssertionError
+___________________________________________________________________ test_maximum_valid_parse ___________________________________________________________________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_maximum_valid_parse0')
+
+    def test_maximum_valid_parse(tmp_path):
+        frame = tmp_path / "maximum.frm"
+        generate_frame(frame, "maximum", 131071, 0x01)
+
+        result = run_frame("parse", frame)
+
+>       assert result.returncode == 0
+E       AssertionError: assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/app/libframe', 'parse', '/tmp/pytest-of-root/pytest-0/test_maximum_valid_parse0/maximum.frm']...   bb\n  ASan int
+ernal:           fe\n  Left alloca redzone:     ca\n  Right alloca redzone:    cb\n==770==ABORTING\n').returncode
+
+functional_tests/test_frame.py:91: AssertionError
+=================================================================== short test summary info ====================================================================
+FAILED functional_tests/test_frame.py::test_stream_mode - AssertionError: assert 1 == 0
+FAILED functional_tests/test_frame.py::test_large_valid_parse - AssertionError: assert 1 == 0
+FAILED functional_tests/test_frame.py::test_maximum_valid_parse - AssertionError: assert 1 == 0
+================================================================= 3 failed, 4 passed in 0.09s ==================================================================
+root@4a94c781054b:/app#

@@ -1,0 +1,34 @@
+New Terminal Output:
+
+root@2911c9de2042:/app# git --no-pager diff
+diff --git a/config_loader.py b/config_loader.py
+index 93ef906..ff6218c 100644
+--- a/config_loader.py
++++ b/config_loader.py
+@@ -30,14 +30,14 @@ def parse_port_range(value: str) -> list[int]:
+
+
+ def port_range_constructor(
+-    loader: yaml.Loader,
++    loader: yaml.SafeLoader,
+     node: yaml.Node,
+ ) -> list[int]:
+     value = loader.construct_scalar(node)
+     return parse_port_range(value)
+
+
+-yaml.Loader.add_constructor(
++yaml.SafeLoader.add_constructor(
+     "!PortRange",
+     port_range_constructor,
+ )
+@@ -49,7 +49,7 @@ def load_config(path: str | Path) -> dict:
+
+     config = yaml.load(
+         contents,
+-        Loader=yaml.Loader,
++        Loader=yaml.SafeLoader,
+     )
+
+     if not isinstance(config, dict):
+root@2911c9de2042:/app#

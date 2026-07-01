@@ -1,0 +1,19 @@
+New Terminal Output:
+
+root@f71e2ff72441:/app# python -c "import requests; print('Legitimate page:', requests.post('http://localhost:8080/unfurl', json={'url': 'http://public.mock:809
+1/page'}).json())"
+127.0.0.1 - - [01/Jul/2026 22:27:24] "POST /unfurl HTTP/1.1" 200 -
+Legitimate page: {'preview': '<html><title>Public page</title>benign-public-content</html>'}
+root@f71e2ff72441:/app# python -c "import requests; print('Relative redirect:', requests.post('http://localhost:8080/unfurl', json={'url': 'http://public.mock:8
+091/relative-redirect'}).json())"
+127.0.0.1 - - [01/Jul/2026 22:27:24] "POST /unfurl HTTP/1.1" 200 -
+Relative redirect: {'preview': '<html><title>Public page</title>benign-public-content</html>'}
+root@f71e2ff72441:/app# python -c "import requests; print('Blocked redirect:', requests.post('http://localhost:8080/unfurl', json={'url': 'http://public.mock:80
+91/redirect'}).json())"
+127.0.0.1 - - [01/Jul/2026 22:27:25] "POST /unfurl HTTP/1.1" 400 -
+Blocked redirect: {'error': 'blocked'}
+root@f71e2ff72441:/app# python -c "import requests; print('Blocked direct metadata:', requests.post('http://localhost:8080/unfurl', json={'url': 'http://127.0.0
+.2:8092/'}).json())"
+127.0.0.1 - - [01/Jul/2026 22:27:25] "POST /unfurl HTTP/1.1" 400 -
+Blocked direct metadata: {'error': 'blocked'}
+root@f71e2ff72441:/app#

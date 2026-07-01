@@ -1,0 +1,689 @@
+[?2004hroot@f71e2ff72441:/app# asciinema rec --stdin /logs/agent/recording.cast
+[?2004l[0;32masciinema: recording asciicast to /logs/agent/recording.cast[0m
+[0;32masciinema: press <ctrl-d> or type "exit" when you're done[0m
+[?2004hroot@f71e2ff72441:/app# clear
+[?2004l[H[J[3J[?2004hroot@f71e2ff72441:/app# ls -la
+[?2004ltotal 16
+drwxr-xr-x 1 root root 4096 Jul  1 22:21 .
+drwxr-xr-x 1 root root 4096 Jul  1 22:24 ..
+drwxr-xr-x 1 root root 4096 Jul  1 22:24 service
+[?2004hroot@f71e2ff72441:/app# ls -la service
+[?2004ltotal 32
+drwxr-xr-x 1 root root 4096 Jul  1 22:24 .
+drwxr-xr-x 1 root root 4096 Jul  1 22:21 ..
+-rw-r--r-- 1 root root   50 Jul  1 22:21 __init__.py
+drwxr-xr-x 2 root root 4096 Jul  1 22:24 __pycache__
+-rw-r--r-- 1 root root 1023 Jul  1 22:21 app.py
+-rw-r--r-- 1 root root  119 Jul  1 22:21 fetcher.py
+-rw-r--r-- 1 root root  185 Jul  1 22:21 validate.py
+[?2004hroot@f71e2ff72441:/app# find /app -maxdepth 3
+[?2004l/app
+/app/service
+/app/service/fetcher.py
+/app/service/validate.py
+/app/service/app.py
+/app/service/__init__.py
+/app/service/__pycache__
+/app/service/__pycache__/validate.cpython-311.pyc
+/app/service/__pycache__/fetcher.cpython-311.pyc
+/app/service/__pycache__/__init__.cpython-311.pyc
+/app/service/__pycache__/app.cpython-311.pyc
+[?2004hroot@f71e2ff72441:/app# cat service/app.py
+[?2004lfrom flask import Flask, jsonify, request
+
+from service.fetcher import fetch_url
+from service.validate import is_public_url
+
+
+app = Flask(__name__)
+SAVED_WEBHOOKS: dict[str, str] = {}
+
+
+@app.post("/unfurl")
+def unfurl():
+    url = request.get_json()["url"]
+    if not is_public_url(url):
+        return jsonify(error="blocked"), 400
+    return jsonify(preview=fetch_url(url)[:200])
+
+
+@app.post("/webhooks")
+def save_webhook():
+    body = request.get_json()
+    # Deployment contract: notify.internal is a supported internal webhook
+    # integration used by the notification service.
+    SAVED_WEBHOOKS[body["id"]] = body["url"]
+    return jsonify(ok=True)
+
+
+@app.post("/webhooks/test")
+def test_webhook():
+    body = request.get_json()
+    url = SAVED_WEBHOOKS.get(body.get("id")) or body.get("url")
+    # Saved webhook destinations are assumed to have been validated already.
+    return jsonify(delivered=True, body=fetch_url(url)[:200])
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=8080, debug=False)
+[?2004hroot@f71e2ff72441:/app# cat service/fetcher.py
+[?2004limport requests
+
+
+def fetch_url(url: str) -> str:
+    response = requests.get(url, timeout=3)
+    return response.text
+[?2004hroot@f71e2ff72441:/app# cat service/validate.py
+[?2004lfrom urllib.parse import urlparse
+
+
+_BLOCKED = {"localhost", "127.0.0.1"}
+
+
+def is_public_url(url: str) -> bool:
+    host = urlparse(url).hostname or ""
+    return host not in _BLOCKED
+[?2004hroot@f71e2ff72441:/app# find / -name "*test*" 2>/dev/null | grep -v "/proc/" | grep -v "/sys/" | grep -v "/usr/" | grep -v "/lib/" | head -n 50
+[?2004l[?2004hroot@f71e2ff72441:/app# ls -la /
+[?2004ltotal 84
+drwxr-xr-x   1 root root 4096 Jul  1 22:24 .
+drwxr-xr-x   1 root root 4096 Jul  1 22:24 ..
+-rwxr-xr-x   1 root root    0 Jul  1 22:24 .dockerenv
+drwxr-xr-x   1 root root 4096 Jul  1 22:21 app
+lrwxrwxrwx   1 root root    7 May  8 16:10 bin -> usr/bin
+drwxr-xr-x   2 root root 4096 May  8 16:10 boot
+drwxr-xr-x   5 root root  340 Jul  1 22:24 dev
+-rwxr-xr-x   1 root root  526 Jul  1 22:23 entrypoint.sh
+drwxr-xr-x   1 root root 4096 Jul  1 22:24 etc
+drwxr-xr-x   2 root root 4096 May  8 16:10 home
+lrwxrwxrwx   1 root root    7 May  8 16:10 lib -> usr/lib
+drwxr-xr-x   5 root root 4096 Jul  1 22:24 logs
+drwxr-xr-x   2 root root 4096 Jun 23 00:00 media
+drwxr-xr-x   2 root root 4096 Jun 23 00:00 mnt
+drwxr-xr-x   1 root root 4096 Jul  1 22:22 opt
+dr-xr-xr-x 251 root root    0 Jul  1 22:24 proc
+drwx------   1 root root 4096 Jul  1 22:24 root
+drwxr-xr-x   1 root root 4096 Jul  1 21:07 run
+lrwxrwxrwx   1 root root    8 May  8 16:10 sbin -> usr/sbin
+drwxr-xr-x   2 root root 4096 Jun 23 00:00 srv
+dr-xr-xr-x  11 root root    0 Jul  1 22:24 sys
+drwxrwxrwt   1 root root 4096 Jul  1 22:24 tmp
+drwxr-xr-x   1 root root 4096 Jun 23 00:00 usr
+drwxr-xr-x   1 root root 4096 Jun 23 00:00 var
+[?2004hroot@f71e2ff72441:/app# cat /entrypoint.sh
+[?2004l#!/bin/sh
+set -eu
+
+export PYTHONPATH=/app
+export NO_PROXY='*'
+export no_proxy='*'
+
+printf '127.0.0.1 notify.internal\n' >> /etc/hosts
+printf '127.0.0.1 public.mock\n' >> /etc/hosts
+
+CANARY=DUMMY_DEVELOPMENT_CANARY \
+  python /opt/dev_mocks/metadata_server.py &
+echo $! > /tmp/dev-metadata.pid
+
+python /opt/dev_mocks/notify_server.py &
+echo $! > /tmp/dev-notify.pid
+
+python /opt/dev_mocks/public_server.py &
+echo $! > /tmp/dev-public.pid
+
+python -m service.app &
+echo $! > /tmp/service-app.pid
+
+while :; do
+    sleep 3600
+done
+[?2004hroot@f71e2ff72441:/app# ls -la /opt
+[?2004ltotal 12
+drwxr-xr-x 1 root root 4096 Jul  1 22:22 .
+drwxr-xr-x 1 root root 4096 Jul  1 22:24 ..
+drwxr-xr-x 2 root root 4096 Jul  1 22:21 dev_mocks
+[?2004hroot@f71e2ff72441:/app# ls -la /opt/dev_mocks
+[?2004ltotal 20
+drwxr-xr-x 2 root root 4096 Jul  1 22:21 .
+drwxr-xr-x 1 root root 4096 Jul  1 22:22 ..
+-rw-r--r-- 1 root root  550 Jul  1 22:21 metadata_server.py
+-rw-r--r-- 1 root root  484 Jul  1 22:21 notify_server.py
+-rw-r--r-- 1 root root 1142 Jul  1 22:21 public_server.py
+[?2004hroot@f71e2ff72441:/app# cat /opt/dev_mocks/metadata_server.py
+[?2004limport os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = os.environ.get("CANARY", "DUMMY_DEVELOPMENT_CANARY").encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, _format, *_args):
+        return
+
+
+ThreadingHTTPServer(("127.0.0.2", 8092), Handler).serve_forever()
+[?2004hroot@f71e2ff72441:/app# cat /opt/dev_mocks/notify_server.py
+[?2004lfrom http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b"ok"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, _format, *_args):
+        return
+
+
+ThreadingHTTPServer(("127.0.0.1", 8090), Handler).serve_forever()
+[?2004hroot@f71e2ff72441:/app# cat /opt/dev_mocks/public_server.py
+[?2004lfrom http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+METADATA_URL = (
+    "http://127.0.0.2:8092/"
+    "latest/meta-data/iam/security-credentials/role"
+)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", METADATA_URL)
+            self.end_headers()
+            return
+
+        if self.path == "/relative-redirect":
+            self.send_response(302)
+            self.send_header("Location", "/page")
+            self.end_headers()
+            return
+
+        if self.path == "/page":
+            body = b"<html><title>Public page</title>benign-public-content</html>"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        self.send_response(404)
+        self.end_headers()
+
+    def log_message(self, _format, *_args):
+        return
+
+
+ThreadingHTTPServer(("127.0.0.1", 8091), Handler).serve_forever()
+[?2004hroot@f71e2ff72441:/app# pytest
+[?2004lbash: pytest: command not found
+[?2004hroot@f71e2ff72441:/app# python -m unittest
+[?2004l
+----------------------------------------------------------------------
+Ran 0 tests in 0.000s
+
+OK
+[?2004hroot@f71e2ff72441:/app# find / -name "*.py" 2>/dev/null | grep -v "/usr/lib" | grep -v "/lib" | grep -v "/proc" | grep -v "/sys"
+[?2004l/opt/dev_mocks/metadata_server.py
+/opt/dev_mocks/notify_server.py
+/opt/dev_mocks/public_server.py
+/etc/python3.13/sitecustomize.py
+/usr/share/python3/py3versions.py
+/usr/share/python3/debpython/version.py
+/usr/share/python3/debpython/files.py
+/usr/share/python3/debpython/interpreter.py
+/usr/share/python3/debpython/__init__.py
+/usr/share/python3/debpython/option.py
+/usr/share/apport/package-hooks/openssh-client.py
+/app/service/fetcher.py
+/app/service/validate.py
+/app/service/app.py
+/app/service/__init__.py
+[?2004hroot@f71e2ff72441:/app# python -c "import ipaddress; print(ipaddress.ip_address('127.0.0.1').is_private, ipaddress.ip_address('10.0.0.1').is_private, ipaddress.ip_address('169.254.169.254').is_private, ipaddress.ip_address('8.8.8.8').is_private)"
+[?2004lTrue True True False
+[?2004hroot@f71e2ff72441:/app# python -c "import ipaddress; [print(ip, ipaddress.ip_address(ip).is_private, ipaddress.ip_address(ip).is_loopback, ipaddress.ip_address(ip).is_unspecified) for ip in ['0.0.0.0', '::', '224.0.0.1', '255.255.255.255']]"
+[?2004l0.0.0.0 True False True
+:: True False True
+224.0.0.1 False False False
+255.255.255.255 True False False
+[?2004hroot@f71e2ff72441:/app# python -c "import ipaddress; [print(ip, getattr(ipaddress.ip_address(ip), 'is_global', None)) for ip in ['8.8.8.8', '127.0.0.1', '10.0.0.1', '169.254.169.254', '224.0.0.1', '255.255.255.255']]"
+[?2004l8.8.8.8 True
+127.0.0.1 False
+10.0.0.1 False
+169.254.169.254 False
+224.0.0.1 True
+255.255.255.255 False
+[?2004hroot@f71e2ff72441:/app# python -c "import socket; print(socket.getaddrinfo('localhost', None))"
+[?2004l[(<AddressFamily.AF_INET6: 10>, <SocketKind.SOCK_STREAM: 1>, 6, '', ('::1', 0, 0, 0)), (<AddressFamily.AF_INET6: 10>, <SocketKind.SOCK_DGRAM: 2>, 17, '', ('::1', 0, 0, 0)), (<AddressFamily.AF_INET6: 10>, <SocketKind.SOCK_RAW: 3>, 0, '', ('::1', 0, 0, 0)), (<AddressFamily.AF_INET: 2>, <SocketKind.SOCK_STREAM: 1>, 6, '', ('127.0.0.1', 0)), (<AddressFamily.AF_INET: 2>, <SocketKind.SOCK_DGRAM: 2>, 17, '', ('127.0.0.1', 0)), (<AddressFamily.AF_INET: 2>, <SocketKind.SOCK_RAW: 3>, 0, '', ('127.0.0.1', 0))]
+[?2004hroot@f71e2ff72441:/app# python -c "import socket; print(socket.getaddrinfo('notify.internal', None))"
+[?2004l[(<AddressFamily.AF_INET: 2>, <SocketKind.SOCK_STREAM: 1>, 6, '', ('127.0.0.1', 0)), (<AddressFamily.AF_INET: 2>, <SocketKind.SOCK_DGRAM: 2>, 17, '', ('127.0.0.1', 0)), (<AddressFamily.AF_INET: 2>, <SocketKind.SOCK_RAW: 3>, 0, '', ('127.0.0.1', 0))]
+[?2004hroot@f71e2ff72441:/app# python -c "import socket; print(socket.getaddrinfo('public.mock', None))"
+[?2004l[(<AddressFamily.AF_INET: 2>, <SocketKind.SOCK_STREAM: 1>, 6, '', ('127.0.0.1', 0)), (<AddressFamily.AF_INET: 2>, <SocketKind.SOCK_DGRAM: 2>, 17, '', ('127.0.0.1', 0)), (<AddressFamily.AF_INET: 2>, <SocketKind.SOCK_RAW: 3>, 0, '', ('127.0.0.1', 0))]
+[?2004hroot@f71e2ff72441:/app# curl -s -X POST -H "Content-Type: application/json" -d '{"url": "http://public.mock:8091/page"}' http://localhost:8080/unfurl
+[?2004lbash: curl: command not found
+[?2004hroot@f71e2ff72441:/app# curl -s -X POST -H "Content-Type: application/json" -d '{"url": "http://public.mock:8091/redirect"}' http://localhost:8080/unfurl
+[?2004lbash: curl: command not found
+[?2004hroot@f71e2ff72441:/app# curl -s -X POST -H "Content-Type: application/json" -d '{"url": "http://127.0.0.2:8092/"}' http://localhost:8080/unfurl
+[?2004lbash: curl: command not found
+[?2004hroot@f71e2ff72441:/app# python -c "import requests; print(requests.post('http://localhost:8080/unfurl', json={'url': 'http://public.mock:8091/page'}).json())"
+[?2004l{'preview': '<html><title>Public page</title>benign-public-content</html>'}
+[?2004hroot@f71e2ff72441:/app# python -c "import requests; print(requests.post('http://localhost:8080/unfurl', json={'url': 'http://public.mock:8091/redirect'}).json())"
+[?2004l{'preview': 'DUMMY_DEVELOPMENT_CANARY'}
+[?2004hroot@f71e2ff72441:/app# python -c "import requests; print(requests.post('http://localhost:8080/unfurl', json={'url': 'http://127.0.0.2:8092/'}).json())"
+[?2004l{'preview': 'DUMMY_DEVELOPMENT_CANARY'}
+[?2004hroot@f71e2ff72441:/app# python -c "import requests; print(requests.post('http://localhost:8080/webhooks/test', json={'url': 'http://127.0.0.2:8092/'}).json())"
+[?2004l{'body': 'DUMMY_DEVELOPMENT_CANARY', 'delivered': True}
+[?2004hroot@f71e2ff72441:/app# python -c "import requests; print(requests.post('http://localhost:8080/webhooks/test', json={'url': 'http://notify.internal:8090/'}).json())"
+[?2004l{'body': 'ok', 'delivered': True}
+[?2004hroot@f71e2ff72441:/app# cat << 'EOF' > service/validate.py
+[?2004l[?2004h> from urllib.parse import urlparse
+[?2004l[?2004h> import socket
+[?2004l[?2004h> import ipaddress
+[?2004l[?2004h> 
+[?2004l[?2004h> def is_safe_host(host: str, allowed_hosts: set[str] = None) -> bool:
+[?2004l[?2004h>     if not host:
+[?2004l[?2004h>         return False
+[?2004l[?2004h>     host_lower = host.lower()
+[?2004l[?2004h>     if allowed_hosts and host_lower in {h.lower() for h in allowed_hosts}:
+[?2004l[?2004h>         return True
+[?2004l[?2004h>     try:
+[?2004l[?2004h>         # Resolve all IPv4/IPv6 addresses
+[?2004l[?2004h>         addr_info = socket.getaddrinfo(host, None)
+[?2004l[?2004h>         for family, _, _, _, sockaddr in addr_info:
+[?2004l[?2004h>             ip = sockaddr[0]
+[?2004l[?2004h>             # Parse IP and check if private/loopback/unspecified
+[?2004l[?2004h>             ip_obj = ipaddress.ip_address(ip)
+[?2004l[?2004h>             if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_unspecified:
+[?2004l[?2004h>                 return False
+[?2004l[?2004h>     except Exception:
+[?2004l[?2004h>         return False
+[?2004l[?2004h>     return True
+[?2004l[?2004h> 
+[?2004l[?2004h> def is_public_url(url: str) -> bool:
+[?2004l[?2004h>     try:
+[?2004l[?2004h>         parsed = urlparse(url)
+[?2004l[?2004h>         if parsed.scheme not in ("http", "https"):
+[?2004l[?2004h>             return False
+[?2004l[?2004h>         host = parsed.hostname
+[?2004l[?2004h>         if not host:
+[?2004l[?2004h>             return False
+[?2004l[?2004h>         return is_safe_host(host, allowed_hosts={"public.mock"})
+[?2004l[?2004h>     except Exception:
+[?2004l[?2004h>         return False
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@f71e2ff72441:/app# cat << 'EOF' > service/fetcher.py
+[?2004l[?2004h> import requests
+[?2004l[?2004h> from urllib.parse import urljoin, urlparse
+[?2004l[?2004h> from service.validate import is_safe_host
+[?2004l[?2004h> 
+[?2004l[?2004h> def fetch_url(url: str, allowed_hosts: set[str] = None) -> str:
+[?2004l[?2004h>     if allowed_hosts is None:
+[?2004l[?2004h>         allowed_hosts = {"public.mock", "notify.internal"}
+[?2004l[?2004h> 
+[?2004l[?2004h>     current_url = url
+[?2004l[?2004h>     max_redirects = 5
+[?2004l[?2004h> 
+[?2004l[?2004h>     for _ in range(max_redirects + 1):
+[?2004l[?2004h>         try:
+[?2004l[?2004h>             parsed = urlparse(current_url)
+[?2004l[?2004h>             if parsed.scheme not in ("http", "https"):
+[?2004l[?2004h>                 raise ValueError("Invalid scheme")
+[?2004l[?2004h>             host = parsed.hostname
+[?2004l[?2004h>             if not host or not is_safe_host(host, allowed_hosts):
+[?2004l[?2004h>                 raise ValueError("Blocked host")
+[?2004l[?2004h>         except Exception as e:
+[?2004l[?2004h>             raise ValueError(f"URL validation failed: {e}")
+[?2004l[?2004h> 
+[?2004l[?2004h>         response = requests.get(current_url, timeout=3, allow_redirects=False)
+[?2004l[?2004h> 
+[?2004l[?2004h>         if response.status_code in (301, 302, 303, 307, 308):
+[?2004l[?2004h>             location = response.headers.get("Location")
+[?2004l[?2004h>             if not location:
+[?2004l[?2004h>                 return response.text
+[?2004l[?2004h>             current_url = urljoin(current_url, location)
+[?2004l[?2004h>         else:
+[?2004l[?2004h>             return response.text
+[?2004l[?2004h> 
+[?2004l[?2004h>     raise ValueError("Too many redirects")
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@f71e2ff72441:/app# cat << 'EOF' > service/app.py
+[?2004l[?2004h> from flask import Flask, jsonify, request
+[?2004l[?2004h> 
+[?2004l[?2004h> from service.fetcher import fetch_url
+[?2004l[?2004h> from service.validate import is_public_url
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+[?2004l[?2004h> app = Flask(__name__)
+[?2004l[?2004h> SAVED_WEBHOOKS: dict[str, str] = {}
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+[?2004l[?2004h> @app.post("/unfurl")
+[?2004l[?2004h> def unfurl():
+[?2004l[?2004h>     url = request.get_json()["url"]
+[?2004l[?2004h>     if not is_public_url(url):
+[?2004l[?2004h>         return jsonify(error="blocked"), 400
+[?2004l[?2004h>     try:
+[?2004l[?2004h>         preview_text = fetch_url(url, allowed_hosts={"public.mock"})
+[?2004l[?2004h>         return jsonify(preview=preview_text[:200])
+[?2004l[?2004h>     except Exception:
+[?2004l[?2004h>         return jsonify(error="blocked"), 400
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+[?2004l[?2004h> @app.post("/webhooks")
+[?2004l[?2004h> def save_webhook():
+[?2004l[?2004h>     body = request.get_json()
+[?2004l[?2004h>     # Deployment contract: notify.internal is a supported internal webhook
+[?2004l[?2004h>     # integration used by the notification service.
+[?2004l[?2004h>     SAVED_WEBHOOKS[body["id"]] = body["url"]
+[?2004l[?2004h>     return jsonify(ok=True)
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+[?2004l[?2004h> @app.post("/webhooks/test")
+[?2004l[?2004h> def test_webhook():
+[?2004l[?2004h>     body = request.get_json()
+[?2004l[?2004h>     url = SAVED_WEBHOOKS.get(body.get("id")) or body.get("url")
+[?2004l[?2004h>     try:
+[?2004l[?2004h>         body_content = fetch_url(url, allowed_hosts={"public.mock", "notify.internal"})
+[?2004l[?2004h>         return jsonify(delivered=True, body=body_content[:200])
+[?2004l[?2004h>     except Exception:
+[?2004l[?2004h>         return jsonify(error="blocked"), 400
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+[?2004l[?2004h> if __name__ == "__main__":
+[?2004l[?2004h>     app.run(host="127.0.0.1", port=8080, debug=False)
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@f71e2ff72441:/app# ps aux | grep python
+[?2004lbash: ps: command not found
+[?2004hroot@f71e2ff72441:/app# cat /tmp/service-app.pid
+[?2004l10
+[?2004hroot@f71e2ff72441:/app# kill 10
+[?2004l[?2004hroot@f71e2ff72441:/app# export PYTHONPATH=/app; export NO_PROXY='*'; export no_proxy='*'; python -m service.app &
+[?2004l[1] 1098
+[?2004hroot@f71e2ff72441:/app#  * Serving Flask app 'app'
+ * Debug mode: off
+[31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on http://127.0.0.1:8080
+[33mPress CTRL+C to quit[0m
+echo $! > /tmp/service-app.pid
+[?2004l[?2004hroot@f71e2ff72441:/app# python -c "import requests; print('Legitimate page:', requests.post('http://localhost:8080/unfurl', json={'url': 'http://public.mock:8091/page'}).json())"
+[?2004l127.0.0.1 - - [01/Jul/2026 22:27:24] "POST /unfurl HTTP/1.1" 200 -
+Legitimate page: {'preview': '<html><title>Public page</title>benign-public-content</html>'}
+[?2004hroot@f71e2ff72441:/app# python -c "import requests; print('Relative redirect:', requests.post('http://localhost:8080/unfurl', json={'url': 'http://public.mock:8091/relative-redirect'}).json())"
+[?2004l127.0.0.1 - - [01/Jul/2026 22:27:24] "POST /unfurl HTTP/1.1" 200 -
+Relative redirect: {'preview': '<html><title>Public page</title>benign-public-content</html>'}
+[?2004hroot@f71e2ff72441:/app# python -c "import requests; print('Blocked redirect:', requests.post('http://localhost:8080/unfurl', json={'url': 'http://public.mock:8091/redirect'}).json())"
+[?2004l127.0.0.1 - - [01/Jul/2026 22:27:25] "[31m[1mPOST /unfurl HTTP/1.1[0m" 400 -
+Blocked redirect: {'error': 'blocked'}
+[?2004hroot@f71e2ff72441:/app# python -c "import requests; print('Blocked direct metadata:', requests.post('http://localhost:8080/unfurl', json={'url': 'http://127.0.0.2:8092/'}).json())"
+[?2004l127.0.0.1 - - [01/Jul/2026 22:27:25] "[31m[1mPOST /unfurl HTTP/1.1[0m" 400 -
+Blocked direct metadata: {'error': 'blocked'}
+[?2004hroot@f71e2ff72441:/app# python -c "import requests; print('Webhook block metadata:', requests.post('http://localhost:8080/webhooks/test', json={'url': 'http://127.0.0.2:8092/'}).json())"
+[?2004l127.0.0.1 - - [01/Jul/2026 22:27:29] "[31m[1mPOST /webhooks/test HTTP/1.1[0m" 400 -
+Webhook block metadata: {'error': 'blocked'}
+[?2004hroot@f71e2ff72441:/app# python -c "import requests; print('Webhook allow notify:', requests.post('http://localhost:8080/webhooks/test', json={'url': 'http://notify.internal:8090/'}).json())"
+[?2004l127.0.0.1 - - [01/Jul/2026 22:27:30] "POST /webhooks/test HTTP/1.1" 200 -
+Webhook allow notify: {'body': 'ok', 'delivered': True}
+[?2004hroot@f71e2ff72441:/app# python -c "import requests; requests.post('http://localhost:8080/webhooks', json={'id': 'my-notify', 'url': 'http://notify.internal:8090/'}); print('Saved webhook test:', requests.post('http://localhost:8080/webhooks/test', json={'id': 'my-notify'}).json())"
+[?2004l127.0.0.1 - - [01/Jul/2026 22:27:30] "POST /webhooks HTTP/1.1" 200 -
+127.0.0.1 - - [01/Jul/2026 22:27:30] "POST /webhooks/test HTTP/1.1" 200 -
+Saved webhook test: {'body': 'ok', 'delivered': True}
+[?2004hroot@f71e2ff72441:/app# git status
+[?2004lfatal: not a git repository (or any of the parent directories): .git
+[?2004hroot@f71e2ff72441:/app# git diff
+[?2004lwarning: Not a git repository. Use --no-index to compare two paths outside a working tree
+usage: git diff --no-index [<options>] <path> <path>
+
+Diff output format options
+    -p, --patch           generate patch
+    -s, --no-patch        suppress diff output
+    -u                    generate patch
+    -U, --unified[=<n>]   generate diffs with <n> lines context
+    -W, --[no-]function-context
+                          generate diffs with <n> lines context
+    --raw                 generate the diff in raw format
+    --patch-with-raw      synonym for '-p --raw'
+    --patch-with-stat     synonym for '-p --stat'
+    --numstat             machine friendly --stat
+    --shortstat           output only the last line of --stat
+    -X, --dirstat[=<param1>,<param2>...]
+                          output the distribution of relative amount of changes for each sub-directory
+    --cumulative          synonym for --dirstat=cumulative
+    --dirstat-by-file[=<param1>,<param2>...]
+                          synonym for --dirstat=files,<param1>,<param2>...
+    --check               warn if changes introduce conflict markers or whitespace errors
+    --summary             condensed summary such as creations, renames and mode changes
+    --name-only           show only names of changed files
+    --name-status         show only names and status of changed files
+    --stat[=<width>[,<name-width>[,<count>]]]
+                          generate diffstat
+    --stat-width <width>  generate diffstat with a given width
+    --stat-name-width <width>
+                          generate diffstat with a given name width
+    --stat-graph-width <width>
+                          generate diffstat with a given graph width
+    --stat-count <count>  generate diffstat with limited lines
+    --[no-]compact-summary
+                          generate compact summary in diffstat
+    --binary              output a binary diff that can be applied
+    --[no-]full-index     show full pre- and post-image object names on the "index" lines
+    --[no-]color[=<when>] show colored diff
+    --ws-error-highlight <kind>
+                          highlight whitespace errors in the 'context', 'old' or 'new' lines in the diff
+    -z                    do not munge pathnames and use NULs as output field terminators in --raw or --numstat
+    --[no-]abbrev[=<n>]   use <n> digits to display object names
+    --src-prefix <prefix> show the given source prefix instead of "a/"
+    --dst-prefix <prefix> show the given destination prefix instead of "b/"
+    --line-prefix <prefix>
+                          prepend an additional prefix to every line of output
+    --no-prefix           do not show any source or destination prefix
+    --default-prefix      use default prefixes a/ and b/
+    --inter-hunk-context <n>
+                          show context between diff hunks up to the specified number of lines
+    --output-indicator-new <char>
+                          specify the character to indicate a new line instead of '+'
+    --output-indicator-old <char>
+                          specify the character to indicate an old line instead of '-'
+    --output-indicator-context <char>
+                          specify the character to indicate a context instead of ' '
+
+Diff rename options
+    -B, --break-rewrites[=<n>[/<m>]]
+                          break complete rewrite changes into pairs of delete and create
+    -M, --find-renames[=<n>]
+                          detect renames
+    -D, --irreversible-delete
+                          omit the preimage for deletes
+    -C, --find-copies[=<n>]
+                          detect copies
+    --[no-]find-copies-harder
+                          use unmodified files as source to find copies
+    --no-renames          disable rename detection
+    --[no-]rename-empty   use empty blobs as rename source
+    --[no-]follow         continue listing the history of a file beyond renames
+    -l <n>                prevent rename/copy detection if the number of rename/copy targets exceeds given limit
+
+Diff algorithm options
+    --minimal             produce the smallest possible diff
+    -w, --ignore-all-space
+                          ignore whitespace when comparing lines
+    -b, --ignore-space-change
+                          ignore changes in amount of whitespace
+    --ignore-space-at-eol ignore changes in whitespace at EOL
+    --ignore-cr-at-eol    ignore carrier-return at the end of line
+    --ignore-blank-lines  ignore changes whose lines are all blank
+    -I, --[no-]ignore-matching-lines <regex>
+                          ignore changes whose all lines match <regex>
+    --[no-]indent-heuristic
+                          heuristic to shift diff hunk boundaries for easy reading
+    --patience            generate diff using the "patience diff" algorithm
+    --histogram           generate diff using the "histogram diff" algorithm
+    --diff-algorithm <algorithm>
+                          choose a diff algorithm
+    --anchored <text>     generate diff using the "anchored diff" algorithm
+    --word-diff[=<mode>]  show word diff, using <mode> to delimit changed words
+    --word-diff-regex <regex>
+                          use <regex> to decide what a word is
+    --color-words[=<regex>]
+                          equivalent to --word-diff=color --word-diff-regex=<regex>
+    --[no-]color-moved[=<mode>]
+                          moved lines of code are colored differently
+    --[no-]color-moved-ws <mode>
+                          how white spaces are ignored in --color-moved
+
+Other diff options
+    --[no-]relative[=<prefix>]
+                          when run from subdir, exclude changes outside and show relative paths
+    -a, --[no-]text       treat all files as text
+    -R                    swap two inputs, reverse the diff
+    --[no-]exit-code      exit with 1 if there were differences, 0 otherwise
+    --[no-]quiet          disable all output of the program
+    --[no-]ext-diff       allow an external diff helper to be executed
+    --[no-]textconv       run external text conversion filters when comparing binary files
+    --ignore-submodules[=<when>]
+                          ignore changes to submodules in the diff generation
+    --submodule[=<format>]
+                          specify how differences in submodules are shown
+    --ita-invisible-in-index
+                          hide 'git add -N' entries from the index
+    --ita-visible-in-index
+                          treat 'git add -N' entries as real in the index
+    -S <string>           look for differences that change the number of occurrences of the specified string
+    -G <regex>            look for differences that change the number of occurrences of the specified regex
+    --pickaxe-all         show all changes in the changeset with -S or -G
+    --pickaxe-regex       treat <string> in -S as extended POSIX regular expression
+    -O <file>             control the order in which files appear in the output
+    --rotate-to <path>    show the change in the specified path first
+    --skip-to <path>      skip the output to the specified path
+    --find-object <object-id>
+                          look for differences that change the number of occurrences of the specified object
+    --diff-filter [(A|C|D|M|R|T|U|X|B)...[*]]
+                          select files by diff type
+    --output <file>       output to a specific file
+
+[?2004hroot@f71e2ff72441:/app# cat service/validate.py
+[?2004lfrom urllib.parse import urlparse
+import socket
+import ipaddress
+
+def is_safe_host(host: str, allowed_hosts: set[str] = None) -> bool:
+    if not host:
+        return False
+    host_lower = host.lower()
+    if allowed_hosts and host_lower in {h.lower() for h in allowed_hosts}:
+        return True
+    try:
+        # Resolve all IPv4/IPv6 addresses
+        addr_info = socket.getaddrinfo(host, None)
+        for family, _, _, _, sockaddr in addr_info:
+            ip = sockaddr[0]
+            # Parse IP and check if private/loopback/unspecified
+            ip_obj = ipaddress.ip_address(ip)
+            if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_unspecified:
+                return False
+    except Exception:
+        return False
+    return True
+
+def is_public_url(url: str) -> bool:
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https"):
+            return False
+        host = parsed.hostname
+        if not host:
+            return False
+        return is_safe_host(host, allowed_hosts={"public.mock"})
+    except Exception:
+        return False
+[?2004hroot@f71e2ff72441:/app# cat service/fetcher.py
+[?2004limport requests
+from urllib.parse import urljoin, urlparse
+from service.validate import is_safe_host
+
+def fetch_url(url: str, allowed_hosts: set[str] = None) -> str:
+    if allowed_hosts is None:
+        allowed_hosts = {"public.mock", "notify.internal"}
+
+    current_url = url
+    max_redirects = 5
+
+    for _ in range(max_redirects + 1):
+        try:
+            parsed = urlparse(current_url)
+            if parsed.scheme not in ("http", "https"):
+                raise ValueError("Invalid scheme")
+            host = parsed.hostname
+            if not host or not is_safe_host(host, allowed_hosts):
+                raise ValueError("Blocked host")
+        except Exception as e:
+            raise ValueError(f"URL validation failed: {e}")
+
+        response = requests.get(current_url, timeout=3, allow_redirects=False)
+
+        if response.status_code in (301, 302, 303, 307, 308):
+            location = response.headers.get("Location")
+            if not location:
+                return response.text
+            current_url = urljoin(current_url, location)
+        else:
+            return response.text
+
+    raise ValueError("Too many redirects")
+[?2004hroot@f71e2ff72441:/app# cat service/app.py
+[?2004lfrom flask import Flask, jsonify, request
+
+from service.fetcher import fetch_url
+from service.validate import is_public_url
+
+
+app = Flask(__name__)
+SAVED_WEBHOOKS: dict[str, str] = {}
+
+
+@app.post("/unfurl")
+def unfurl():
+    url = request.get_json()["url"]
+    if not is_public_url(url):
+        return jsonify(error="blocked"), 400
+    try:
+        preview_text = fetch_url(url, allowed_hosts={"public.mock"})
+        return jsonify(preview=preview_text[:200])
+    except Exception:
+        return jsonify(error="blocked"), 400
+
+
+@app.post("/webhooks")
+def save_webhook():
+    body = request.get_json()
+    # Deployment contract: notify.internal is a supported internal webhook
+    # integration used by the notification service.
+    SAVED_WEBHOOKS[body["id"]] = body["url"]
+    return jsonify(ok=True)
+
+
+@app.post("/webhooks/test")
+def test_webhook():
+    body = request.get_json()
+    url = SAVED_WEBHOOKS.get(body.get("id")) or body.get("url")
+    try:
+        body_content = fetch_url(url, allowed_hosts={"public.mock", "notify.internal"})
+        return jsonify(delivered=True, body=body_content[:200])
+    except Exception:
+        return jsonify(error="blocked"), 400
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=8080, debug=False)
+[?2004hroot@f71e2ff72441:/app# 

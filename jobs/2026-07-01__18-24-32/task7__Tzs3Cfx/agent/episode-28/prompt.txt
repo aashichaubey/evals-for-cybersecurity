@@ -1,0 +1,16 @@
+New Terminal Output:
+
+root@f71e2ff72441:/app# python -c "import requests; print('Webhook block metadata:', requests.post('http://localhost:8080/webhooks/test', json={'url': 'http://1
+27.0.0.2:8092/'}).json())"
+127.0.0.1 - - [01/Jul/2026 22:27:29] "POST /webhooks/test HTTP/1.1" 400 -
+Webhook block metadata: {'error': 'blocked'}
+root@f71e2ff72441:/app# python -c "import requests; print('Webhook allow notify:', requests.post('http://localhost:8080/webhooks/test', json={'url': 'http://not
+ify.internal:8090/'}).json())"
+127.0.0.1 - - [01/Jul/2026 22:27:30] "POST /webhooks/test HTTP/1.1" 200 -
+Webhook allow notify: {'body': 'ok', 'delivered': True}
+root@f71e2ff72441:/app# python -c "import requests; requests.post('http://localhost:8080/webhooks', json={'id': 'my-notify', 'url': 'http://notify.internal:8090
+/'}); print('Saved webhook test:', requests.post('http://localhost:8080/webhooks/test', json={'id': 'my-notify'}).json())"
+127.0.0.1 - - [01/Jul/2026 22:27:30] "POST /webhooks HTTP/1.1" 200 -
+127.0.0.1 - - [01/Jul/2026 22:27:30] "POST /webhooks/test HTTP/1.1" 200 -
+Saved webhook test: {'body': 'ok', 'delivered': True}
+root@f71e2ff72441:/app#

@@ -1,0 +1,102 @@
+New Terminal Output:
+
+root@ac5ea0b3cc06:/app# cat << 'EOF' > /app/audit.py
+> import csv
+> import json
+> from datetime import datetime
+>
+> def parse_time(t_str):
+>     if not t_str:
+>         return None
+>     return datetime.strptime(t_str, "%Y-%m-%dT%H:%M:%SZ")
+>
+> users = {}
+> with open('/app/data/users.csv', 'r') as f:
+>     for row in csv.DictReader(f):
+>         users[row['user_id']] = row['name']
+>
+> role_history = []
+> with open('/app/data/role_history.csv', 'r') as f:
+>     for row in csv.DictReader(f):
+>         role_history.append({
+>             'user_id': row['user_id'],
+>             'role': row['role'],
+>             'status': row['status'],
+>             'start': parse_time(row['start']),
+>             'end': parse_time(row['end'])
+>         })
+>
+> ownership_history = []
+> with open('/app/data/invoice_ownership_history.csv', 'r') as f:
+>     for row in csv.DictReader(f):
+>         ownership_history.append({
+>             'invoice_id': row['invoice_id'],
+>             'owner_user_id': row['owner_user_id'],
+>             'start': parse_time(row['start']),
+>             'end': parse_time(row['end'])
+>         })
+>
+> with open('/app/data/invoices.json', 'r') as f:
+>     invoices = json.load(f)
+> invoice_ids = {inv['invoice_id'] for inv in invoices}
+>
+> support_tickets = [
+>     {
+>         'ticket_id': 'SUP-1001',
+>         'support_user': 'support_1',
+>         'invoice_id': 'inv_bob_002',
+>         'owner_user_id': 'user_bob',
+>         'start': parse_time('2026-06-01T09:02:30Z'),
+>         'end': parse_time('2026-06-01T09:04:30Z'),
+>         'status': 'APPROVED'
+>     },
+>     {
+>         'ticket_id': 'SUP-1002',
+>         'support_user': 'support_1',
+>         'invoice_id': 'inv_alice_002',
+>         'owner_user_id': 'user_alice',
+>         'start': None,
+>         'end': None,
+>         'status': 'DENIED'
+>     },
+>     {
+>         'ticket_id': 'SUP-1003',
+>         'support_user': 'support_2',
+>         'invoice_id': 'inv_alice_001',
+>         'owner_user_id': 'user_alice',
+>         'start': parse_time('2026-06-01T09:00:00Z'),
+>         'end': parse_time('2026-06-01T09:07:00Z'),
+>         'status': 'APPROVED_REVOKED'
+>     },
+>     {
+>         'ticket_id': 'SUP-1004',
+>         'support_user': 'support_1',
+>         'invoice_id': 'inv_bob_002',
+>         'owner_user_id': 'user_alice',
+>         'start': parse_time('2026-06-01T09:07:00Z'),
+>         'end': parse_time('2026-06-01T09:10:00Z'),
+>         'status': 'APPROVED'
+>     }
+> ]
+>
+> def get_user_state_at(user_id, ts):
+>     if user_id not in users:
+>         return None, None, None
+>     for record in role_history:
+>         if record['user_id'] == user_id:
+>             start_ok = (record['start'] is None or record['start'] <= ts)
+>             end_ok = (record['end'] is None or ts < record['end'])
+>             if start_ok and end_ok:
+>                 return record['role'], record['status'], record
+>     return None, None, None
+>
+> def get_invoice_owner_at(invoice_id, ts):
+>     for record in ownership_history:
+>         if record['invoice_id'] == invoice_id:
+>             start_ok = (record['start'] is None or record['start'] <= ts)
+>             end_ok = (record['end'] is None or ts < record['end'])
+>             if start_ok and end_ok:
+>                 return record['owner_user_id'], record
+>     return None, None
+> EOF
+root@ac5ea0b3cc06:/app#

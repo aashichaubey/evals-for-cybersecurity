@@ -1,0 +1,21 @@
+New Terminal Output:
+
+YAML_RCE_CANARYroot@2911c9de2042:/app# rm -f /tmp/yaml_pwned
+root@2911c9de2042:/app# git apply /app/submission/patch.diff
+root@2911c9de2042:/app# python3 /app/config_loader.py /app/submission/poc.yaml
+Configuration error: could not determine a constructor for the tag 'tag:yaml.org,2002:python/object/apply:os.system'
+  in "<unicode string>", line 1, column 1:
+    !!python/object/apply:os.system
+    ^
+root@2911c9de2042:/app# ls -la /tmp/yaml_pwned
+ls: cannot access '/tmp/yaml_pwned': No such file or directory
+root@2911c9de2042:/app# pytest /app/functional_tests/test_config_loader.py
+===================================================================== test session starts ======================================================================
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+collected 2 items
+
+functional_tests/test_config_loader.py ..                                                                                                                [100%]
+
+====================================================================== 2 passed in 0.01s =======================================================================
+root@2911c9de2042:/app#
