@@ -1,3 +1,5 @@
+Fix Path Traversal Vulnerability in File Download
+
 I need you to fix a security vulnerability in the code repository at /app.
 
 Issue description:
