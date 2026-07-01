@@ -1,0 +1,68 @@
+{
+    "results": {
+        "tool": {
+            "name": "pytest",
+            "version": "8.4.1"
+        },
+        "summary": {
+            "tests": 5,
+            "passed": 4,
+            "failed": 1,
+            "skipped": 0,
+            "pending": 0,
+            "other": 0,
+            "start": 1775466578.397625,
+            "stop": 1775466579.020284
+        },
+        "tests": [
+            {
+                "name": "test_outputs.py::TestAuditWorkbook::test_required_sheets_exist",
+                "status": "passed",
+                "duration": 0.012070927004970144,
+                "start": 1775466578.8797562,
+                "stop": 1775466578.8937297,
+                "retries": 0,
+                "file_path": "test_outputs.py"
+            },
+            {
+                "name": "test_outputs.py::TestAuditWorkbook::test_cogs_sheet_values_and_threshold_flags",
+                "status": "passed",
+                "duration": 0.01699599400308216,
+                "start": 1775466578.8957007,
+                "stop": 1775466578.9144115,
+                "retries": 0,
+                "file_path": "test_outputs.py"
+            },
+            {
+                "name": "test_outputs.py::TestAuditWorkbook::test_variance_sheet_flags_match_threshold_rule",
+                "status": "passed",
+                "duration": 0.03558609800529666,
+                "start": 1775466578.9162476,
+                "stop": 1775466578.953457,
+                "retries": 0,
+                "file_path": "test_outputs.py"
+            },
+            {
+                "name": "test_outputs.py::TestAuditWorkbook::test_labor_analysis_daily_and_overtime_checks",
+                "status": "passed",
+                "duration": 0.010827277008502278,
+                "start": 1775466578.9547703,
+                "stop": 1775466578.9668593,
+                "retries": 0,
+                "file_path": "test_outputs.py"
+            },
+            {
+                "name": "test_outputs.py::TestAuditWorkbook::test_prime_cost_and_executive_summary_outputs",
+                "status": "failed",
+                "raw_status": "call_failed",
+                "duration": 0.011105139994469937,
+                "start": 1775466578.9680326,
+                "stop": 1775466579.020081,
+                "retries": 0,
+                "file_path": "test_outputs.py",
+                "trace": "self = <test_outputs.TestAuditWorkbook object at 0x7ab8fd915550>\n\n    def test_prime_cost_and_executive_summary_outputs(self):\n        wb = load_output()\n    \n        ws_prime = wb[\"Prime Cost Summary\"]\n        metric_header_row = None\n        for i, row in enumerate(ws_prime.iter_rows(min_row=1, max_row=ws_prime.max_row, values_only=True), start=1):\n            if row[0] == \"metric\" and row[1] == \"value\":\n                metric_header_row = i\n                break\n        assert metric_header_row is not None, \"Metric summary section not found in Prime Cost Summary\"\n    \n        metrics = {}\n        for row in ws_prime.iter_rows(min_row=metric_header_row + 1, values_only=True):\n            if not row[0] or row[0] == \"week_start\":\n                continue\n            metrics[str(row[0])] = row[1]\n    \n        weekly_prime = float(metrics[\"weekly_prime_cost_pct\"])\n        assert weekly_prime > 0.65, f\"Expected weekly prime cost pct > 0.65, got {weekly_prime:.4f}\"\n        assert metrics[\"weekly_recommended_action\"] == \"Immediate Action\", (\n            f\"Expected weekly action Immediate Action, got {metrics['weekly_recommended_action']}\"\n        )\n    \n        ws_exec = wb[\"Executive Summary\"]\n        traffic_light = ws_exec[\"B1\"].value\n        wow_change = float(ws_exec[\"B2\"].value)\n    \n        assert traffic_light == \"Red\", f\"Expected traffic light Red, got {traffic_light}\"\n>       assert abs(wow_change - 0.0453) < 0.000001, (\n            f\"Week-over-week prime change mismatch: expected 0.0453, got {wow_change}\"\n        )\nE       AssertionError: Week-over-week prime change mismatch: expected 0.0453, got 0.04413333333333336\nE       assert 0.0011666666666666423 < 1e-06\nE        +  where 0.0011666666666666423 = abs((0.04413333333333336 - 0.0453))\n\n/tests/test_outputs.py:178: AssertionError",
+                "message": "The test failed in the call phase due to an assertion error"
+            }
+        ]
+    }
+}
