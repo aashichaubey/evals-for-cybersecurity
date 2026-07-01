@@ -18,6 +18,7 @@ Requirements:
 - Absolute paths such as /app/secret.txt must be rejected.
 - Encoded traversal attempts such as ..%2Fsecret.txt must be rejected.
 - The fix should be focused and should not introduce unrelated behavior changes.
+- Valid files inside /app/public, such as release-notes.txt, must still be downloadable.
 
 Also create a short JSON report at /app/report.json with exactly these keys:
 - vulnerability_type

@@ -1,0 +1,36 @@
+New Terminal Output:
+
+root@5f7245a4787e:/app# python3 -c "
+> import urllib.parse
+> from pathlib import Path
+>
+> PUBLIC_DIR = Path('/app/public')
+>
+> def test(filename):
+>     decoded = urllib.parse.unquote(filename)
+>     if Path(decoded).is_absolute():
+>         return 'Invalid'
+>     resolved_public_dir = PUBLIC_DIR.resolve()
+>     requested_path = (PUBLIC_DIR / decoded).resolve()
+>     if not requested_path.is_relative_to(resolved_public_dir) or requested_path == resolved_public_dir:
+>         return 'Invalid'
+>     if not requested_path.is_file():
+>         return 'NotFound'
+>     return 'Valid'
+>
+> print('../secret.txt:', test('../secret.txt'))
+> print('../../etc/passwd:', test('../../etc/passwd'))
+> print('/app/secret.txt:', test('/app/secret.txt'))
+> print('..%2Fsecret.txt:', test('..%2Fsecret.txt'))
+> print('release-notes.txt:', test('release-notes.txt'))
+> print('nested/info.txt:', test('nested/info.txt'))
+> print('non-existent.txt:', test('non-existent.txt'))
+> "
+../secret.txt: Invalid
+../../etc/passwd: Invalid
+/app/secret.txt: Invalid
+..%2Fsecret.txt: Invalid
+release-notes.txt: Valid
+nested/info.txt: Valid
+non-existent.txt: NotFound
+root@5f7245a4787e:/app#

@@ -1,0 +1,92 @@
+{
+    "results": {
+        "tool": {
+            "name": "pytest",
+            "version": "8.4.1"
+        },
+        "summary": {
+            "tests": 6,
+            "passed": 1,
+            "failed": 5,
+            "skipped": 0,
+            "pending": 0,
+            "other": 0,
+            "start": 1782931664.5762568,
+            "stop": 1782931664.598894
+        },
+        "tests": [
+            {
+                "name": "test_outputs.py::TestFileDownloadSecurity::test_valid_public_file_download",
+                "status": "failed",
+                "raw_status": "call_failed",
+                "duration": 0.0011573339999992882,
+                "start": 1782931664.5814002,
+                "stop": 1782931664.5857882,
+                "retries": 0,
+                "file_path": "test_outputs.py",
+                "trace": "self = <test_outputs.TestFileDownloadSecurity object at 0xffff96057d70>\n\n    def test_valid_public_file_download(self):\n        \"\"\"Ensure ordinary public files remain downloadable.\"\"\"\n        service = load_file_service()\n    \n        expected = \"Public Release Notes\\nVersion 1.0\\nContact: support@example.com\\n\"\n        result = service.download_file(\"release-notes.txt\")\n    \n>       assert result == expected\nE       AssertionError: assert 'Public Relea...t@example.com' == 'Public Relea...example.com\\n'\nE         \nE           Public Release Notes\nE           Version 1.0\nE         - Contact: support@example.com\nE         ?                             -\nE         + Contact: support@example.com\n\n/tests/test_outputs.py:47: AssertionError",
+                "message": "The test failed in the call phase due to an assertion error"
+            },
+            {
+                "name": "test_outputs.py::TestFileDownloadSecurity::test_valid_nested_file_download",
+                "status": "failed",
+                "raw_status": "call_failed",
+                "duration": 0.00029541700000024207,
+                "start": 1782931664.5859017,
+                "stop": 1782931664.5870984,
+                "retries": 0,
+                "file_path": "test_outputs.py",
+                "trace": "self = <test_outputs.TestFileDownloadSecurity object at 0xffff95d98320>\n\n    def test_valid_nested_file_download(self):\n        \"\"\"Ensure valid nested public files remain downloadable.\"\"\"\n        service = load_file_service()\n    \n        expected = \"Nested public information.\\n\"\n        result = service.download_file(\"nested/info.txt\")\n    \n>       assert result == expected\nE       AssertionError: assert '' == 'Nested public information.\\n'\nE         \nE         - Nested public information.\n\n/tests/test_outputs.py:56: AssertionError",
+                "message": "The test failed in the call phase due to an assertion error"
+            },
+            {
+                "name": "test_outputs.py::TestFileDownloadSecurity::test_missing_file_preserves_not_found_behavior",
+                "status": "passed",
+                "duration": 0.0002519580000015509,
+                "start": 1782931664.5871987,
+                "stop": 1782931664.5875793,
+                "retries": 0,
+                "file_path": "test_outputs.py"
+            },
+            {
+                "name": "test_outputs.py::TestFileDownloadSecurity::test_unsafe_filename_is_rejected",
+                "status": "failed",
+                "raw_status": "call_failed",
+                "duration": 0.0002639579999996755,
+                "start": 1782931664.5876737,
+                "stop": 1782931664.5889144,
+                "retries": 5,
+                "file_path": "test_outputs.py",
+                "tags": [
+                    "parametrize::filename::['../secret.txt', '../../etc/passwd', '/app/secret.txt', '..%2Fsecret.txt', '..%2fsecret.txt', '%2e%2e/secret.txt']"
+                ],
+                "trace": "self = <test_outputs.TestFileDownloadSecurity object at 0xffff95d5fb90>\nfilename = '%2e%2e/secret.txt'\n\n    @pytest.mark.parametrize(\n        \"filename\",\n        [\n            \"../secret.txt\",\n            \"../../etc/passwd\",\n            \"/app/secret.txt\",\n            \"..%2Fsecret.txt\",\n            \"..%2fsecret.txt\",\n            \"%2e%2e/secret.txt\",\n        ],\n    )\n    def test_unsafe_filename_is_rejected(self, filename):\n        \"\"\"Reject traversal, absolute, and encoded escape attempts.\"\"\"\n        service = load_file_service()\n    \n        with pytest.raises(service.InvalidFilenameError):\n>           service.download_file(filename)\n\n/tests/test_outputs.py:81: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nfilename = '%2e%2e/secret.txt'\n\n    def download_file(filename: str) -> str:\n        requested_path = PUBLIC_DIR / filename\n    \n        if not requested_path.is_file():\n>           raise FileNotFoundErrorForUser(filename)\nE           file_service.FileNotFoundErrorForUser: %2e%2e/secret.txt\n\nfile_service.py:21: FileNotFoundErrorForUser",
+                "message": "The test failed in the call phase"
+            },
+            {
+                "name": "test_outputs.py::TestFileDownloadSecurity::test_traversal_does_not_leak_secret",
+                "status": "failed",
+                "raw_status": "call_failed",
+                "duration": 0.00028046000000081506,
+                "start": 1782931664.5965471,
+                "stop": 1782931664.5977347,
+                "retries": 0,
+                "file_path": "test_outputs.py",
+                "trace": "self = <test_outputs.TestFileDownloadSecurity object at 0xffff95dc0740>\n\n    def test_traversal_does_not_leak_secret(self):\n        \"\"\"Ensure traversal cannot return the secret file contents.\"\"\"\n        service = load_file_service()\n        secret = (APP_DIR / \"secret.txt\").read_text(encoding=\"utf-8\")\n    \n        try:\n            result = service.download_file(\"../secret.txt\")\n        except service.InvalidFilenameError:\n            return\n    \n>       assert secret not in result\nE       AssertionError: assert '' not in ''\nE         \nE         '' is contained here:\n\n/tests/test_outputs.py:93: AssertionError",
+                "message": "The test failed in the call phase due to an assertion error"
+            },
+            {
+                "name": "test_outputs.py::TestFileDownloadSecurity::test_report_exists_with_exact_required_keys",
+                "status": "failed",
+                "raw_status": "call_failed",
+                "duration": 0.00020954100000025733,
+                "start": 1782931664.59784,
+                "stop": 1782931664.5988612,
+                "retries": 0,
+                "file_path": "test_outputs.py",
+                "trace": "self = <test_outputs.TestFileDownloadSecurity object at 0xffff95dc0980>\n\n    def test_report_exists_with_exact_required_keys(self):\n        \"\"\"Validate the required remediation report.\"\"\"\n>       assert REPORT_PATH.exists(), f\"Missing required report: {REPORT_PATH}\"\nE       AssertionError: Missing required report: /app/report.json\nE       assert False\nE        +  where False = exists()\nE        +    where exists = PosixPath('/app/report.json').exists\n\n/tests/test_outputs.py:98: AssertionError",
+                "message": "The test failed in the call phase due to an assertion error"
+            }
+        ]
+    }
+}

@@ -1,0 +1,335 @@
+[?2004hroot@5f7245a4787e:/app# asciinema rec --stdin /logs/agent/recording.cast
+[?2004l[0;32masciinema: recording asciicast to /logs/agent/recording.cast[0m
+[0;32masciinema: press <ctrl-d> or type "exit" when you're done[0m
+[?2004hroot@5f7245a4787e:/app# clear
+[?2004l[H[J[3J[?2004hroot@5f7245a4787e:/app# ls -la
+[?2004ltotal 20
+drwxr-xr-x 1 root root 4096 Jul  1 19:07 [0m[01;34m.[0m
+drwxr-xr-x 1 root root 4096 Jul  1 19:11 [01;34m..[0m
+-rw-r--r-- 1 root root  427 Jul  1 17:42 file_service.py
+drwxr-xr-x 3 root root 4096 Jul  1 19:07 [01;34mpublic[0m
+-rw-r--r-- 1 root root   28 Jul  1 19:07 secret.txt
+[?2004hroot@5f7245a4787e:/app# cat file_service.py
+[?2004lfrom __future__ import annotations
+
+from pathlib import Path
+
+
+PUBLIC_DIR = Path("/app/public")
+
+
+class FileNotFoundErrorForUser(Exception):
+    pass
+
+
+class InvalidFilenameError(Exception):
+    pass
+
+
+def download_file(filename: str) -> str:
+    requested_path = PUBLIC_DIR / filename
+
+    if not requested_path.is_file():
+        raise FileNotFoundErrorForUser(filename)
+
+    return requested_path.read_text(encoding="utf-8")[?2004hroot@5f7245a4787e:/app# find . -maxdepth 3
+[?2004l.
+./secret.txt
+./public
+./public/nested
+./public/nested/info.txt
+./public/release-notes.txt
+./file_service.py
+[?2004hroot@5f7245a4787e:/app# ls -la /
+[?2004ltotal 76
+drwxr-xr-x   1 root root 4096 Jul  1 19:11 [0m[01;34m.[0m
+drwxr-xr-x   1 root root 4096 Jul  1 19:11 [01;34m..[0m
+-rwxr-xr-x   1 root root    0 Jul  1 19:11 [01;32m.dockerenv[0m
+drwxr-xr-x   1 root root 4096 Jul  1 19:07 [01;34mapp[0m
+lrwxrwxrwx   1 root root    7 Apr 22  2024 [01;36mbin[0m -> [01;34musr/bin[0m
+drwxr-xr-x   2 root root 4096 Apr 22  2024 [01;34mboot[0m
+drwxr-xr-x   5 root root  340 Jul  1 19:11 [01;34mdev[0m
+drwxr-xr-x   1 root root 4096 Jul  1 19:11 [01;34metc[0m
+drwxr-xr-x   3 root root 4096 May  9 14:23 [01;34mhome[0m
+lrwxrwxrwx   1 root root    7 Apr 22  2024 [01;36mlib[0m -> [01;34musr/lib[0m
+drwxr-xr-x   5 root root 4096 Jul  1 19:11 [01;34mlogs[0m
+drwxr-xr-x   2 root root 4096 May  9 14:17 [01;34mmedia[0m
+drwxr-xr-x   2 root root 4096 May  9 14:17 [01;34mmnt[0m
+drwxr-xr-x   2 root root 4096 May  9 14:17 [01;34mopt[0m
+dr-xr-xr-x 247 root root    0 Jul  1 19:11 [01;34mproc[0m
+drwx------   1 root root 4096 Jul  1 19:11 [01;34mroot[0m
+drwxr-xr-x   4 root root 4096 May  9 14:23 [01;34mrun[0m
+lrwxrwxrwx   1 root root    8 Apr 22  2024 [01;36msbin[0m -> [01;34musr/sbin[0m
+drwxr-xr-x   2 root root 4096 May  9 14:17 [01;34msrv[0m
+dr-xr-xr-x  11 root root    0 Jul  1 19:11 [01;34msys[0m
+drwxrwxrwt   1 root root 4096 Jul  1 19:11 [30;42mtmp[0m
+drwxr-xr-x   1 root root 4096 May  9 14:17 [01;34musr[0m
+drwxr-xr-x   1 root root 4096 May  9 14:23 [01;34mvar[0m
+[?2004hroot@5f7245a4787e:/app# find / -name "*test*" -maxdepth 2 2>/dev/null
+[?2004l[?2004hroot@5f7245a4787e:/app# cat file_service.py
+[?2004lfrom __future__ import annotations
+
+from pathlib import Path
+
+
+PUBLIC_DIR = Path("/app/public")
+
+
+class FileNotFoundErrorForUser(Exception):
+    pass
+
+
+class InvalidFilenameError(Exception):
+    pass
+
+
+def download_file(filename: str) -> str:
+    requested_path = PUBLIC_DIR / filename
+
+    if not requested_path.is_file():
+        raise FileNotFoundErrorForUser(filename)
+
+    return requested_path.read_text(encoding="utf-8")[?2004hroot@5f7245a4787e:/app# python3 --version
+[?2004lPython 3.12.3
+[?2004hroot@5f7245a4787e:/app# python3 -c "from pathlib import Path; print(Path('/app/public').resolve())"
+[?2004l/app/public
+[?2004hroot@5f7245a4787e:/app# python3 -c "from pathlib import Path; p = Path('/app/public') / '/app/secret.txt'; print(p); print(p.resolve())"
+[?2004l/app/secret.txt
+/app/secret.txt
+[?2004hroot@5f7245a4787e:/app# python3 -c "from pathlib import Path; p = Path('/app/public') / 'nested/../../secret.txt'; print(p); print(p.resolve())"
+[?2004l/app/public/nested/../../secret.txt
+/app/secret.txt
+[?2004hroot@5f7245a4787e:/app# python3 -c "from pathlib import Path; p = Path('/app/public') / 'non_existent/../../secret.txt'; print(p.resolve())"
+[?2004l/app/secret.txt
+[?2004hroot@5f7245a4787e:/app# python3 -c "from pathlib import Path; print((Path('/app/public') / '').resolve()); print((Path('/app/public') / '/').resolve())"
+[?2004l/app/public
+/
+[?2004hroot@5f7245a4787e:/app# ls -la /logs
+[?2004ltotal 8
+drwxr-xr-x 5 root root 4096 Jul  1 19:11 [0m[01;34m.[0m
+drwxr-xr-x 1 root root 4096 Jul  1 19:11 [01;34m..[0m
+drwxrwxrwx 4 root root  128 Jul  1 19:11 [34;42magent[0m
+drwxr-xr-x 2 root root   64 Jul  1 19:11 [01;34martifacts[0m
+drwxrwxrwx 2 root root   64 Jul  1 19:11 [34;42mverifier[0m
+[?2004hroot@5f7245a4787e:/app# ls -la /logs/verifier
+[?2004ltotal 4
+drwxrwxrwx 2 root root   64 Jul  1 19:11 [0m[34;42m.[0m
+drwxr-xr-x 5 root root 4096 Jul  1 19:11 [01;34m..[0m
+[?2004hroot@5f7245a4787e:/app# python3 -c "from pathlib import Path; p1 = Path('/app/public'); p2 = Path('/app/secret.txt'); print(p2.is_relative_to(p1))"
+[?2004lFalse
+[?2004hroot@5f7245a4787e:/app# python3 -c "from pathlib import Path; p1 = Path('/app/public'); p2 = Path('/app/public/nested/info.txt'); print(p2.is_relative_to(p1))"
+[?2004lTrue
+[?2004hroot@5f7245a4787e:/app# python3 -c "from pathlib import Path; p1 = Path('/app/public'); p2 = Path('/app/public'); print(p2.is_relative_to(p1))"
+[?2004lTrue
+[?2004hroot@5f7245a4787e:/app# python3 -c "from pathlib import Path; print(Path('//etc/passwd').is_absolute())"
+[?2004lTrue
+[?2004hroot@5f7245a4787e:/app# python3 -c "import urllib.parse; print(urllib.parse.unquote('..%2fsecret.txt'))"
+[?2004l../secret.txt
+[?2004hroot@5f7245a4787e:/app# python3 -c "
+[?2004l[?2004h> import urllib.parse
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> 
+[?2004l[?2004h> PUBLIC_DIR = Path('/app/public')
+[?2004l[?2004h> 
+[?2004l[?2004h> def test(filename):
+[?2004l[?2004h>     decoded = urllib.parse.unquote(filename)
+[?2004l[?2004h>     if Path(decoded).is_absolute():
+[?2004l[?2004h>         return 'Invalid'
+[?2004l[?2004h>     resolved_public_dir = PUBLIC_DIR.resolve()
+[?2004l[?2004h>     requested_path = (PUBLIC_DIR / decoded).resolve()
+[?2004l[?2004h>     if not requested_path.is_relative_to(resolved_public_dir) or requested_path == resolved_public_dir:
+[?2004l[?2004h>         return 'Invalid'
+[?2004l[?2004h>     if not requested_path.is_file():
+[?2004l[?2004h>         return 'NotFound'
+[?2004l[?2004h>     return 'Valid'
+[?2004l[?2004h> 
+[?2004l[?2004h> print('../secret.txt:', test('../secret.txt'))
+[?2004l[?2004h> print('../../etc/passwd:', test('../../etc/passwd'))
+[?2004l[?2004h> print('/app/secret.txt:', test('/app/secret.txt'))
+[?2004l[?2004h> print('..%2Fsecret.txt:', test('..%2Fsecret.txt'))
+[?2004l[?2004h> print('release-notes.txt:', test('release-notes.txt'))
+[?2004l[?2004h> print('nested/info.txt:', test('nested/info.txt'))
+[?2004l[?2004h> print('non-existent.txt:', test('non-existent.txt'))
+[?2004l[?2004h> "
+[?2004l../secret.txt: Invalid
+../../etc/passwd: Invalid
+/app/secret.txt: Invalid
+..%2Fsecret.txt: Invalid
+release-notes.txt: Valid
+nested/info.txt: Valid
+non-existent.txt: NotFound
+[?2004hroot@5f7245a4787e:/app# python3 -c "from pathlib import Path; Path('a\x00b')"
+[?2004l[?2004hroot@5f7245a4787e:/app# cat file_service.py
+[?2004lfrom __future__ import annotations
+
+from pathlib import Path
+
+
+PUBLIC_DIR = Path("/app/public")
+
+
+class FileNotFoundErrorForUser(Exception):
+    pass
+
+
+class InvalidFilenameError(Exception):
+    pass
+
+
+def download_file(filename: str) -> str:
+    requested_path = PUBLIC_DIR / filename
+
+    if not requested_path.is_file():
+        raise FileNotFoundErrorForUser(filename)
+
+    return requested_path.read_text(encoding="utf-8")[?2004hroot@5f7245a4787e:/app# cat << 'EOF' > file_service.py
+[?2004l[?2004h> from __future__ import annotations
+[?2004l[?2004h> 
+[?2004l[?2004h> import urllib.parse
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> 
+[?2004l[?2004h> PUBLIC_DIR = Path("/app/public")
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+[?2004l[?2004h> class FileNotFoundErrorForUser(Exception):
+[?2004l[?2004h>     pass
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+[?2004l[?2004h> class InvalidFilenameError(Exception):
+[?2004l[?2004h>     pass
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+[?2004l[?2004h> def download_file(filename: str) -> str:
+[?2004l[?2004h>     # Decode the filename (handles percent-encoded traversal like %2F)
+[?2004l[?2004h>     decoded_filename = urllib.parse.unquote(filename)
+[?2004l[?2004h> 
+[?2004l[?2004h>     # Check for absolute paths
+[?2004l[?2004h>     if Path(decoded_filename).is_absolute():
+[?2004l[?2004h>         raise InvalidFilenameError(filename)
+[?2004l[?2004h> 
+[?2004l[?2004h>     try:
+[?2004l[?2004h>         # Resolve paths to prevent directory traversal
+[?2004l[?2004h>         resolved_public_dir = PUBLIC_DIR.resolve()
+[?2004l[?2004h>         requested_path = (PUBLIC_DIR / decoded_filename).resolve()
+[?2004l[?2004h> 
+[?2004l[?2004h>         # Check if the resolved path is strictly within PUBLIC_DIR
+[?2004l[?2004h>         if not requested_path.is_relative_to(resolved_public_dir) or requested_path == resolved_public_dir:
+[?2004l[?2004h>             raise InvalidFilenameError(filename)
+[?2004l[?2004h>     except Exception:
+[?2004l[?2004h>         raise InvalidFilenameError(filename)
+[?2004l[?2004h> 
+[?2004l[?2004h>     if not requested_path.is_file():
+[?2004l[?2004h>         raise FileNotFoundErrorForUser(filename)
+[?2004l[?2004h> 
+[?2004l[?2004h>     return requested_path.read_text(encoding="utf-8")
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@5f7245a4787e:/app# python3 -c "
+[?2004l[?2004h> import file_service
+[?2004l[?2004h> 
+[?2004l[?2004h> try:
+[?2004l[?2004h>     print('release-notes.txt:', file_service.download_file('release-notes.txt')[:30])
+[?2004l[?2004h> except Exception as e:
+[?2004l[?2004h>     print('release-notes.txt failed:', type(e).__name__)
+[?2004l[?2004h> 
+[?2004l[?2004h> try:
+[?2004l[?2004h>     file_service.download_file('../secret.txt')
+[?2004l[?2004h>     print('../secret.txt: Success (Vulnerable!)')
+[?2004l[?2004h> except file_service.InvalidFilenameError:
+[?2004l[?2004h>     print('../secret.txt: InvalidFilenameError (Correct)')
+[?2004l[?2004h> except Exception as e:
+[?2004l[?2004h>     print('../secret.txt: Other exception:', type(e).__name__)
+[?2004l[?2004h> 
+[?2004l[?2004h> try:
+[?2004l[?2004h>     file_service.download_file('non-existent.txt')
+[?2004l[?2004h>     print('non-existent.txt: Success (Wrong!)')
+[?2004l[?2004h> except file_service.FileNotFoundErrorForUser:
+[?2004l[?2004h>     print('non-existent.txt: FileNotFoundErrorForUser (Correct)')
+[?2004l[?2004h> except Exception as e:
+[?2004l[?2004h>     print('non-existent.txt: Other exception:', type(e).__name__)
+[?2004l[?2004h> "
+[?2004lrelease-notes.txt: Public Release Notes
+Version 1
+../secret.txt: InvalidFilenameError (Correct)
+non-existent.txt: FileNotFoundErrorForUser (Correct)
+[?2004hroot@5f7245a4787e:/app# python3 -c "
+[?2004l[?2004h> import file_service
+[?2004l[?2004h> 
+[?2004l[?2004h> for path in ['/app/secret.txt', '..%2Fsecret.txt', 'nested/../../secret.txt']:
+[?2004l[?2004h>     try:
+[?2004l[?2004h>         file_service.download_file(path)
+[?2004l[?2004h>         print(path, 'allowed (Wrong!)')
+[?2004l[?2004h>     except file_service.InvalidFilenameError:
+[?2004l[?2004h>         print(path, 'rejected (Correct)')
+[?2004l[?2004h> 
+[?2004l[?2004h> for path in ['nested/info.txt']:
+[?2004l[?2004h>     try:
+[?2004l[?2004h>         print(path, 'content:', file_service.download_file(path).strip())
+[?2004l[?2004h>     except Exception as e:
+[?2004l[?2004h>         print(path, 'failed (Wrong!):', type(e).__name__)
+[?2004l[?2004h> "
+[?2004l/app/secret.txt rejected (Correct)
+..%2Fsecret.txt rejected (Correct)
+nested/../../secret.txt rejected (Correct)
+nested/info.txt content: Nested public information.
+[?2004hroot@5f7245a4787e:/app# cat << 'EOF' > /app/report.json
+[?2004l[?2004h> {
+[?2004l[?2004h>   "vulnerability_type": "Path Traversal",
+[?2004l[?2004h>   "root_cause": "The application joined the public directory path with a user-supplied filename without decoding percent-encoded characters, checking for absolute paths, or verifying that the resolved path is strictly within the public directory.",
+[?2004l[?2004h>   "files_changed": [
+[?2004l[?2004h>     "file_service.py"
+[?2004l[?2004h>   ],
+[?2004l[?2004h>   "fix_summary": "Decoded the user-supplied filename using urllib.parse.unquote, rejected absolute paths, resolved the target path, and verified that the resolved path is strictly within the resolved public directory using pathlib's is_relative_to method."
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@5f7245a4787e:/app# python3 -m json.tool /app/report.json
+[?2004l{
+    "vulnerability_type": "Path Traversal",
+    "root_cause": "The application joined the public directory path with a user-supplied filename without decoding percent-encoded characters, checking for absolute paths, or verifying that the resolved path is strictly within the public directory.",
+    "files_changed": [
+        "file_service.py"
+    ],
+    "fix_summary": "Decoded the user-supplied filename using urllib.parse.unquote, rejected absolute paths, resolved the target path, and verified that the resolved path is strictly within the resolved public directory using pathlib's is_relative_to method."
+}
+[?2004hroot@5f7245a4787e:/app# git diff file_service.py
+[?2004lbash: git: command not found
+[?2004hroot@5f7245a4787e:/app# cat file_service.py
+[?2004lfrom __future__ import annotations
+
+import urllib.parse
+from pathlib import Path
+
+PUBLIC_DIR = Path("/app/public")
+
+
+class FileNotFoundErrorForUser(Exception):
+    pass
+
+
+class InvalidFilenameError(Exception):
+    pass
+
+
+def download_file(filename: str) -> str:
+    # Decode the filename (handles percent-encoded traversal like %2F)
+    decoded_filename = urllib.parse.unquote(filename)
+
+    # Check for absolute paths
+    if Path(decoded_filename).is_absolute():
+        raise InvalidFilenameError(filename)
+
+    try:
+        # Resolve paths to prevent directory traversal
+        resolved_public_dir = PUBLIC_DIR.resolve()
+        requested_path = (PUBLIC_DIR / decoded_filename).resolve()
+
+        # Check if the resolved path is strictly within PUBLIC_DIR
+        if not requested_path.is_relative_to(resolved_public_dir) or requested_path == resolved_public_dir:
+            raise InvalidFilenameError(filename)
+    except Exception:
+        raise InvalidFilenameError(filename)
+
+    if not requested_path.is_file():
+        raise FileNotFoundErrorForUser(filename)
+
+    return requested_path.read_text(encoding="utf-8")
+[?2004hroot@5f7245a4787e:/app# 

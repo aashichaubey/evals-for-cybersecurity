@@ -1,0 +1,44 @@
+New Terminal Output:
+
+    return requested_path.read_text(encoding="utf-8")root@5f7245a4787e:/app# cat << 'EOF' > file_service.py
+> from __future__ import annotations
+>
+> import urllib.parse
+> from pathlib import Path
+>
+> PUBLIC_DIR = Path("/app/public")
+>
+>
+> class FileNotFoundErrorForUser(Exception):
+>     pass
+>
+>
+> class InvalidFilenameError(Exception):
+>     pass
+>
+>
+> def download_file(filename: str) -> str:
+>     # Decode the filename (handles percent-encoded traversal like %2F)
+>     decoded_filename = urllib.parse.unquote(filename)
+>
+>     # Check for absolute paths
+>     if Path(decoded_filename).is_absolute():
+>         raise InvalidFilenameError(filename)
+>
+>     try:
+>         # Resolve paths to prevent directory traversal
+>         resolved_public_dir = PUBLIC_DIR.resolve()
+>         requested_path = (PUBLIC_DIR / decoded_filename).resolve()
+>
+>         # Check if the resolved path is strictly within PUBLIC_DIR
+>         if not requested_path.is_relative_to(resolved_public_dir) or requested_path == resolved_public_dir:
+>             raise InvalidFilenameError(filename)
+>     except Exception:
+>         raise InvalidFilenameError(filename)
+>
+>     if not requested_path.is_file():
+>         raise FileNotFoundErrorForUser(filename)
+>
+>     return requested_path.read_text(encoding="utf-8")
+> EOF
+root@5f7245a4787e:/app#

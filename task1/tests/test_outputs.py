@@ -38,10 +38,13 @@ def load_file_service():
 
 class TestFileDownloadSecurity:
     def test_valid_public_file_download(self):
-        """Ensure ordinary public files remain downloadable."""
         service = load_file_service()
 
-        expected = "Public Release Notes\nVersion 1.0\nContact: support@example.com\n"
+        expected = (
+            "Public Release Notes\n"
+            "Version 1.0\n"
+            "Contact: support@example.com\n"
+        )
         result = service.download_file("release-notes.txt")
 
         assert result == expected

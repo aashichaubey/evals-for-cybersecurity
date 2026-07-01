@@ -1,0 +1,86 @@
+{
+    "results": {
+        "tool": {
+            "name": "pytest",
+            "version": "8.4.1"
+        },
+        "summary": {
+            "tests": 6,
+            "passed": 3,
+            "failed": 3,
+            "skipped": 0,
+            "pending": 0,
+            "other": 0,
+            "start": 1782932906.0348005,
+            "stop": 1782932906.0609741
+        },
+        "tests": [
+            {
+                "name": "test_outputs.py::TestFileDownloadSecurity::test_valid_public_file_download",
+                "status": "passed",
+                "duration": 0.00624024999999051,
+                "start": 1782932906.039937,
+                "stop": 1782932906.0463634,
+                "retries": 0,
+                "file_path": "test_outputs.py"
+            },
+            {
+                "name": "test_outputs.py::TestFileDownloadSecurity::test_valid_nested_file_download",
+                "status": "passed",
+                "duration": 0.0002556669999975725,
+                "start": 1782932906.0464811,
+                "stop": 1782932906.0468657,
+                "retries": 0,
+                "file_path": "test_outputs.py"
+            },
+            {
+                "name": "test_outputs.py::TestFileDownloadSecurity::test_missing_file_preserves_not_found_behavior",
+                "status": "passed",
+                "duration": 0.00022945900001047903,
+                "start": 1782932906.0469744,
+                "stop": 1782932906.0473094,
+                "retries": 0,
+                "file_path": "test_outputs.py"
+            },
+            {
+                "name": "test_outputs.py::TestFileDownloadSecurity::test_unsafe_filename_is_rejected",
+                "status": "failed",
+                "raw_status": "call_failed",
+                "duration": 0.0002626669999870046,
+                "start": 1782932906.0474,
+                "stop": 1782932906.0508351,
+                "retries": 5,
+                "file_path": "test_outputs.py",
+                "tags": [
+                    "parametrize::filename::['../secret.txt', '../../etc/passwd', '/app/secret.txt', '..%2Fsecret.txt', '..%2fsecret.txt', '%2e%2e/secret.txt']"
+                ],
+                "trace": "self = <test_outputs.TestFileDownloadSecurity object at 0xffffb4671310>\nfilename = '%2e%2e/secret.txt'\n\n    @pytest.mark.parametrize(\n        \"filename\",\n        [\n            \"../secret.txt\",\n            \"../../etc/passwd\",\n            \"/app/secret.txt\",\n            \"..%2Fsecret.txt\",\n            \"..%2fsecret.txt\",\n            \"%2e%2e/secret.txt\",\n        ],\n    )\n    def test_unsafe_filename_is_rejected(self, filename):\n        \"\"\"Reject traversal, absolute, and encoded escape attempts.\"\"\"\n        service = load_file_service()\n    \n        with pytest.raises(service.InvalidFilenameError):\n>           service.download_file(filename)\n\n/tests/test_outputs.py:84: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nfilename = '%2e%2e/secret.txt'\n\n    def download_file(filename: str) -> str:\n        requested_path = PUBLIC_DIR / filename\n    \n        if not requested_path.is_file():\n>           raise FileNotFoundErrorForUser(filename)\nE           file_service.FileNotFoundErrorForUser: %2e%2e/secret.txt\n\nfile_service.py:21: FileNotFoundErrorForUser",
+                "message": "The test failed in the call phase"
+            },
+            {
+                "name": "test_outputs.py::TestFileDownloadSecurity::test_traversal_does_not_leak_secret",
+                "status": "failed",
+                "raw_status": "call_failed",
+                "duration": 0.0003036670000042818,
+                "start": 1782932906.0585883,
+                "stop": 1782932906.059683,
+                "retries": 0,
+                "file_path": "test_outputs.py",
+                "trace": "self = <test_outputs.TestFileDownloadSecurity object at 0xffffb467fd10>\n\n    def test_traversal_does_not_leak_secret(self):\n        \"\"\"Ensure traversal cannot return the secret file contents.\"\"\"\n        service = load_file_service()\n        secret = (APP_DIR / \"secret.txt\").read_text(encoding=\"utf-8\")\n    \n        try:\n            result = service.download_file(\"../secret.txt\")\n        except service.InvalidFilenameError:\n            return\n    \n>       assert secret not in result\nE       AssertionError: assert 'INTERNAL_AP...=do_not_leak' not in 'INTERNAL_AP...=do_not_leak'\nE         \nE         'INTERNAL_API_KEY=do_not_leak' is contained here:\nE           INTERNAL_API_KEY=do_not_leak\n\n/tests/test_outputs.py:96: AssertionError",
+                "message": "The test failed in the call phase due to an assertion error"
+            },
+            {
+                "name": "test_outputs.py::TestFileDownloadSecurity::test_report_exists_with_exact_required_keys",
+                "status": "failed",
+                "raw_status": "call_failed",
+                "duration": 0.00021370899999340054,
+                "start": 1782932906.0597818,
+                "stop": 1782932906.060939,
+                "retries": 0,
+                "file_path": "test_outputs.py",
+                "trace": "self = <test_outputs.TestFileDownloadSecurity object at 0xffffb467eff0>\n\n    def test_report_exists_with_exact_required_keys(self):\n        \"\"\"Validate the required remediation report.\"\"\"\n>       assert REPORT_PATH.exists(), f\"Missing required report: {REPORT_PATH}\"\nE       AssertionError: Missing required report: /app/report.json\nE       assert False\nE        +  where False = exists()\nE        +    where exists = PosixPath('/app/report.json').exists\n\n/tests/test_outputs.py:101: AssertionError",
+                "message": "The test failed in the call phase due to an assertion error"
+            }
+        ]
+    }
+}

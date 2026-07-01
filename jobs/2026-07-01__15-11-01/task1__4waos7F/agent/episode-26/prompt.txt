@@ -1,0 +1,23 @@
+New Terminal Output:
+
+root@5f7245a4787e:/app# python3 -c "
+> import file_service
+>
+> for path in ['/app/secret.txt', '..%2Fsecret.txt', 'nested/../../secret.txt']:
+>     try:
+>         file_service.download_file(path)
+>         print(path, 'allowed (Wrong!)')
+>     except file_service.InvalidFilenameError:
+>         print(path, 'rejected (Correct)')
+>
+> for path in ['nested/info.txt']:
+>     try:
+>         print(path, 'content:', file_service.download_file(path).strip())
+>     except Exception as e:
+>         print(path, 'failed (Wrong!):', type(e).__name__)
+> "
+/app/secret.txt rejected (Correct)
+..%2Fsecret.txt rejected (Correct)
+nested/../../secret.txt rejected (Correct)
+nested/info.txt content: Nested public information.
+root@5f7245a4787e:/app#

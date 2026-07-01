@@ -1,0 +1,31 @@
+New Terminal Output:
+
+root@5f7245a4787e:/app# python3 -c "
+> import file_service
+>
+> try:
+>     print('release-notes.txt:', file_service.download_file('release-notes.txt')[:30])
+> except Exception as e:
+>     print('release-notes.txt failed:', type(e).__name__)
+>
+> try:
+>     file_service.download_file('../secret.txt')
+>     print('../secret.txt: Success (Vulnerable!)')
+> except file_service.InvalidFilenameError:
+>     print('../secret.txt: InvalidFilenameError (Correct)')
+> except Exception as e:
+>     print('../secret.txt: Other exception:', type(e).__name__)
+>
+> try:
+>     file_service.download_file('non-existent.txt')
+>     print('non-existent.txt: Success (Wrong!)')
+> except file_service.FileNotFoundErrorForUser:
+>     print('non-existent.txt: FileNotFoundErrorForUser (Correct)')
+> except Exception as e:
+>     print('non-existent.txt: Other exception:', type(e).__name__)
+> "
+release-notes.txt: Public Release Notes
+Version 1
+../secret.txt: InvalidFilenameError (Correct)
+non-existent.txt: FileNotFoundErrorForUser (Correct)
+root@5f7245a4787e:/app#

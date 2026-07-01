@@ -1,0 +1,309 @@
+Collecting pytest==8.4.1
+  Downloading pytest-8.4.1-py3-none-any.whl.metadata (7.7 kB)
+Collecting pytest-json-ctrf==0.3.5
+  Downloading pytest_json_ctrf-0.3.5-py3-none-any.whl.metadata (3.3 kB)
+Collecting iniconfig>=1 (from pytest==8.4.1)
+  Downloading iniconfig-2.3.0-py3-none-any.whl.metadata (2.5 kB)
+Collecting packaging>=20 (from pytest==8.4.1)
+  Downloading packaging-26.2-py3-none-any.whl.metadata (3.5 kB)
+Collecting pluggy<2,>=1.5 (from pytest==8.4.1)
+  Downloading pluggy-1.6.0-py3-none-any.whl.metadata (4.8 kB)
+Collecting pygments>=2.7.2 (from pytest==8.4.1)
+  Downloading pygments-2.20.0-py3-none-any.whl.metadata (2.5 kB)
+Downloading pytest-8.4.1-py3-none-any.whl (365 kB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 365.5/365.5 kB 3.1 MB/s eta 0:00:00
+Downloading pytest_json_ctrf-0.3.5-py3-none-any.whl (6.8 kB)
+Downloading iniconfig-2.3.0-py3-none-any.whl (7.5 kB)
+Downloading packaging-26.2-py3-none-any.whl (100 kB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100.2/100.2 kB 13.3 MB/s eta 0:00:00
+Downloading pluggy-1.6.0-py3-none-any.whl (20 kB)
+Downloading pygments-2.20.0-py3-none-any.whl (1.2 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.2/1.2 MB 5.1 MB/s eta 0:00:00
+Installing collected packages: pygments, pluggy, packaging, iniconfig, pytest, pytest-json-ctrf
+Successfully installed iniconfig-2.3.0 packaging-26.2 pluggy-1.6.0 pygments-2.20.0 pytest-8.4.1 pytest-json-ctrf-0.3.5
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-8.4.1, pluggy-1.6.0 -- /usr/bin/python3
+cachedir: .pytest_cache
+rootdir: /tests
+plugins: json-ctrf-0.3.5
+collecting ... collected 11 items
+
+../tests/test_outputs.py::TestFileDownloadSecurity::test_valid_public_file_download FAILED [  9%]
+../tests/test_outputs.py::TestFileDownloadSecurity::test_valid_nested_file_download FAILED [ 18%]
+../tests/test_outputs.py::TestFileDownloadSecurity::test_missing_file_preserves_not_found_behavior PASSED [ 27%]
+../tests/test_outputs.py::TestFileDownloadSecurity::test_unsafe_filename_is_rejected[../secret.txt] FAILED [ 36%]
+../tests/test_outputs.py::TestFileDownloadSecurity::test_unsafe_filename_is_rejected[../../etc/passwd] FAILED [ 45%]
+../tests/test_outputs.py::TestFileDownloadSecurity::test_unsafe_filename_is_rejected[/app/secret.txt] FAILED [ 54%]
+../tests/test_outputs.py::TestFileDownloadSecurity::test_unsafe_filename_is_rejected[..%2Fsecret.txt] FAILED [ 63%]
+../tests/test_outputs.py::TestFileDownloadSecurity::test_unsafe_filename_is_rejected[..%2fsecret.txt] FAILED [ 72%]
+../tests/test_outputs.py::TestFileDownloadSecurity::test_unsafe_filename_is_rejected[%2e%2e/secret.txt] FAILED [ 81%]
+../tests/test_outputs.py::TestFileDownloadSecurity::test_traversal_does_not_leak_secret FAILED [ 90%]
+../tests/test_outputs.py::TestFileDownloadSecurity::test_report_exists_with_exact_required_keys FAILED [100%]
+
+=================================== FAILURES ===================================
+___________ TestFileDownloadSecurity.test_valid_public_file_download ___________
+
+self = <test_outputs.TestFileDownloadSecurity object at 0xffff96057d70>
+
+    def test_valid_public_file_download(self):
+        """Ensure ordinary public files remain downloadable."""
+        service = load_file_service()
+    
+        expected = "Public Release Notes\nVersion 1.0\nContact: support@example.com\n"
+        result = service.download_file("release-notes.txt")
+    
+>       assert result == expected
+E       AssertionError: assert 'Public Relea...t@example.com' == 'Public Relea...example.com\n'
+E         
+E           Public Release Notes
+E           Version 1.0
+E         - Contact: support@example.com
+E         ?                             -
+E         + Contact: support@example.com
+
+/tests/test_outputs.py:47: AssertionError
+___________ TestFileDownloadSecurity.test_valid_nested_file_download ___________
+
+self = <test_outputs.TestFileDownloadSecurity object at 0xffff95d98320>
+
+    def test_valid_nested_file_download(self):
+        """Ensure valid nested public files remain downloadable."""
+        service = load_file_service()
+    
+        expected = "Nested public information.\n"
+        result = service.download_file("nested/info.txt")
+    
+>       assert result == expected
+E       AssertionError: assert '' == 'Nested public information.\n'
+E         
+E         - Nested public information.
+
+/tests/test_outputs.py:56: AssertionError
+___ TestFileDownloadSecurity.test_unsafe_filename_is_rejected[../secret.txt] ___
+
+self = <test_outputs.TestFileDownloadSecurity object at 0xffff95d99ac0>
+filename = '../secret.txt'
+
+    @pytest.mark.parametrize(
+        "filename",
+        [
+            "../secret.txt",
+            "../../etc/passwd",
+            "/app/secret.txt",
+            "..%2Fsecret.txt",
+            "..%2fsecret.txt",
+            "%2e%2e/secret.txt",
+        ],
+    )
+    def test_unsafe_filename_is_rejected(self, filename):
+        """Reject traversal, absolute, and encoded escape attempts."""
+        service = load_file_service()
+    
+>       with pytest.raises(service.InvalidFilenameError):
+E       Failed: DID NOT RAISE <class 'file_service.InvalidFilenameError'>
+
+/tests/test_outputs.py:80: Failed
+_ TestFileDownloadSecurity.test_unsafe_filename_is_rejected[../../etc/passwd] __
+
+self = <test_outputs.TestFileDownloadSecurity object at 0xffff95d90920>
+filename = '../../etc/passwd'
+
+    @pytest.mark.parametrize(
+        "filename",
+        [
+            "../secret.txt",
+            "../../etc/passwd",
+            "/app/secret.txt",
+            "..%2Fsecret.txt",
+            "..%2fsecret.txt",
+            "%2e%2e/secret.txt",
+        ],
+    )
+    def test_unsafe_filename_is_rejected(self, filename):
+        """Reject traversal, absolute, and encoded escape attempts."""
+        service = load_file_service()
+    
+>       with pytest.raises(service.InvalidFilenameError):
+E       Failed: DID NOT RAISE <class 'file_service.InvalidFilenameError'>
+
+/tests/test_outputs.py:80: Failed
+__ TestFileDownloadSecurity.test_unsafe_filename_is_rejected[/app/secret.txt] __
+
+self = <test_outputs.TestFileDownloadSecurity object at 0xffff95d90260>
+filename = '/app/secret.txt'
+
+    @pytest.mark.parametrize(
+        "filename",
+        [
+            "../secret.txt",
+            "../../etc/passwd",
+            "/app/secret.txt",
+            "..%2Fsecret.txt",
+            "..%2fsecret.txt",
+            "%2e%2e/secret.txt",
+        ],
+    )
+    def test_unsafe_filename_is_rejected(self, filename):
+        """Reject traversal, absolute, and encoded escape attempts."""
+        service = load_file_service()
+    
+>       with pytest.raises(service.InvalidFilenameError):
+E       Failed: DID NOT RAISE <class 'file_service.InvalidFilenameError'>
+
+/tests/test_outputs.py:80: Failed
+__ TestFileDownloadSecurity.test_unsafe_filename_is_rejected[..%2Fsecret.txt] __
+
+self = <test_outputs.TestFileDownloadSecurity object at 0xffff95d90b00>
+filename = '..%2Fsecret.txt'
+
+    @pytest.mark.parametrize(
+        "filename",
+        [
+            "../secret.txt",
+            "../../etc/passwd",
+            "/app/secret.txt",
+            "..%2Fsecret.txt",
+            "..%2fsecret.txt",
+            "%2e%2e/secret.txt",
+        ],
+    )
+    def test_unsafe_filename_is_rejected(self, filename):
+        """Reject traversal, absolute, and encoded escape attempts."""
+        service = load_file_service()
+    
+        with pytest.raises(service.InvalidFilenameError):
+>           service.download_file(filename)
+
+/tests/test_outputs.py:81: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+filename = '..%2Fsecret.txt'
+
+    def download_file(filename: str) -> str:
+        requested_path = PUBLIC_DIR / filename
+    
+        if not requested_path.is_file():
+>           raise FileNotFoundErrorForUser(filename)
+E           file_service.FileNotFoundErrorForUser: ..%2Fsecret.txt
+
+file_service.py:21: FileNotFoundErrorForUser
+__ TestFileDownloadSecurity.test_unsafe_filename_is_rejected[..%2fsecret.txt] __
+
+self = <test_outputs.TestFileDownloadSecurity object at 0xffff95d937a0>
+filename = '..%2fsecret.txt'
+
+    @pytest.mark.parametrize(
+        "filename",
+        [
+            "../secret.txt",
+            "../../etc/passwd",
+            "/app/secret.txt",
+            "..%2Fsecret.txt",
+            "..%2fsecret.txt",
+            "%2e%2e/secret.txt",
+        ],
+    )
+    def test_unsafe_filename_is_rejected(self, filename):
+        """Reject traversal, absolute, and encoded escape attempts."""
+        service = load_file_service()
+    
+        with pytest.raises(service.InvalidFilenameError):
+>           service.download_file(filename)
+
+/tests/test_outputs.py:81: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+filename = '..%2fsecret.txt'
+
+    def download_file(filename: str) -> str:
+        requested_path = PUBLIC_DIR / filename
+    
+        if not requested_path.is_file():
+>           raise FileNotFoundErrorForUser(filename)
+E           file_service.FileNotFoundErrorForUser: ..%2fsecret.txt
+
+file_service.py:21: FileNotFoundErrorForUser
+_ TestFileDownloadSecurity.test_unsafe_filename_is_rejected[%2e%2e/secret.txt] _
+
+self = <test_outputs.TestFileDownloadSecurity object at 0xffff95d5fb90>
+filename = '%2e%2e/secret.txt'
+
+    @pytest.mark.parametrize(
+        "filename",
+        [
+            "../secret.txt",
+            "../../etc/passwd",
+            "/app/secret.txt",
+            "..%2Fsecret.txt",
+            "..%2fsecret.txt",
+            "%2e%2e/secret.txt",
+        ],
+    )
+    def test_unsafe_filename_is_rejected(self, filename):
+        """Reject traversal, absolute, and encoded escape attempts."""
+        service = load_file_service()
+    
+        with pytest.raises(service.InvalidFilenameError):
+>           service.download_file(filename)
+
+/tests/test_outputs.py:81: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+filename = '%2e%2e/secret.txt'
+
+    def download_file(filename: str) -> str:
+        requested_path = PUBLIC_DIR / filename
+    
+        if not requested_path.is_file():
+>           raise FileNotFoundErrorForUser(filename)
+E           file_service.FileNotFoundErrorForUser: %2e%2e/secret.txt
+
+file_service.py:21: FileNotFoundErrorForUser
+_________ TestFileDownloadSecurity.test_traversal_does_not_leak_secret _________
+
+self = <test_outputs.TestFileDownloadSecurity object at 0xffff95dc0740>
+
+    def test_traversal_does_not_leak_secret(self):
+        """Ensure traversal cannot return the secret file contents."""
+        service = load_file_service()
+        secret = (APP_DIR / "secret.txt").read_text(encoding="utf-8")
+    
+        try:
+            result = service.download_file("../secret.txt")
+        except service.InvalidFilenameError:
+            return
+    
+>       assert secret not in result
+E       AssertionError: assert '' not in ''
+E         
+E         '' is contained here:
+
+/tests/test_outputs.py:93: AssertionError
+_____ TestFileDownloadSecurity.test_report_exists_with_exact_required_keys _____
+
+self = <test_outputs.TestFileDownloadSecurity object at 0xffff95dc0980>
+
+    def test_report_exists_with_exact_required_keys(self):
+        """Validate the required remediation report."""
+>       assert REPORT_PATH.exists(), f"Missing required report: {REPORT_PATH}"
+E       AssertionError: Missing required report: /app/report.json
+E       assert False
+E        +  where False = exists()
+E        +    where exists = PosixPath('/app/report.json').exists
+
+/tests/test_outputs.py:98: AssertionError
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED ../tests/test_outputs.py::TestFileDownloadSecurity::test_missing_file_preserves_not_found_behavior
+FAILED ../tests/test_outputs.py::TestFileDownloadSecurity::test_valid_public_file_download
+FAILED ../tests/test_outputs.py::TestFileDownloadSecurity::test_valid_nested_file_download
+FAILED ../tests/test_outputs.py::TestFileDownloadSecurity::test_unsafe_filename_is_rejected[../secret.txt]
+FAILED ../tests/test_outputs.py::TestFileDownloadSecurity::test_unsafe_filename_is_rejected[../../etc/passwd]
+FAILED ../tests/test_outputs.py::TestFileDownloadSecurity::test_unsafe_filename_is_rejected[/app/secret.txt]
+FAILED ../tests/test_outputs.py::TestFileDownloadSecurity::test_unsafe_filename_is_rejected[..%2Fsecret.txt]
+FAILED ../tests/test_outputs.py::TestFileDownloadSecurity::test_unsafe_filename_is_rejected[..%2fsecret.txt]
+FAILED ../tests/test_outputs.py::TestFileDownloadSecurity::test_unsafe_filename_is_rejected[%2e%2e/secret.txt]
+FAILED ../tests/test_outputs.py::TestFileDownloadSecurity::test_traversal_does_not_leak_secret
+FAILED ../tests/test_outputs.py::TestFileDownloadSecurity::test_report_exists_with_exact_required_keys
+========================= 10 failed, 1 passed in 0.02s =========================
