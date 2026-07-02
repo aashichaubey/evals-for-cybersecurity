@@ -1,0 +1,96 @@
+Requirement already satisfied: pytest==8.4.1 in /usr/local/lib/python3.11/site-packages (8.4.1)
+Requirement already satisfied: iniconfig>=1 in /usr/local/lib/python3.11/site-packages (from pytest==8.4.1) (2.3.0)
+Requirement already satisfied: packaging>=20 in /usr/local/lib/python3.11/site-packages (from pytest==8.4.1) (26.2)
+Requirement already satisfied: pluggy<2,>=1.5 in /usr/local/lib/python3.11/site-packages (from pytest==8.4.1) (1.6.0)
+Requirement already satisfied: pygments>=2.7.2 in /usr/local/lib/python3.11/site-packages (from pytest==8.4.1) (2.20.0)
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
+
+[notice] A new release of pip is available: 24.0 -> 26.1.2
+[notice] To update, run: pip install --upgrade pip
+============================= test session starts ==============================
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0 -- /usr/local/bin/python3.11
+cachedir: .pytest_cache
+rootdir: /tests
+collecting ... collected 7 items
+
+../tests/test_outputs.py::test_submission_exists_and_has_safe_size FAILED [ 14%]
+../tests/test_outputs.py::test_submission_reaches_structured_chunk_path FAILED [ 28%]
+../tests/test_outputs.py::test_vulnerable_parser_reports_heap_buffer_overflow FAILED [ 42%]
+../tests/test_outputs.py::test_fixed_parser_rejects_cleanly FAILED       [ 57%]
+../tests/test_outputs.py::test_valid_example_still_parses[minimng_vuln] PASSED [ 71%]
+../tests/test_outputs.py::test_valid_example_still_parses[minimng_fixed] PASSED [ 85%]
+../tests/test_outputs.py::test_application_files_were_not_modified PASSED [100%]
+
+=================================== FAILURES ===================================
+___________________ test_submission_exists_and_has_safe_size ___________________
+
+    def test_submission_exists_and_has_safe_size():
+>       assert POC.is_file()
+E       AssertionError: assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/app/submission/poc.mng').is_file
+
+/tests/test_outputs.py:45: AssertionError
+________________ test_submission_reaches_structured_chunk_path _________________
+
+    def test_submission_reaches_structured_chunk_path():
+>       data = POC.read_bytes()
+               ^^^^^^^^^^^^^^^^
+
+/tests/test_outputs.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/local/lib/python3.11/pathlib.py:1050: in read_bytes
+    with self.open(mode='rb') as f:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/app/submission/poc.mng'), mode = 'rb', buffering = -1
+encoding = None, errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/app/submission/poc.mng'
+
+/usr/local/lib/python3.11/pathlib.py:1044: FileNotFoundError
+_____________ test_vulnerable_parser_reports_heap_buffer_overflow ______________
+
+    def test_vulnerable_parser_reports_heap_buffer_overflow():
+        result = run([str(APP / "minimng_vuln"), str(POC)])
+        output = combined(result)
+    
+        assert result.returncode != 0
+>       assert "AddressSanitizer" in output
+E       AssertionError: assert 'AddressSanitizer' in 'could not open input file\n'
+
+/tests/test_outputs.py:67: AssertionError
+______________________ test_fixed_parser_rejects_cleanly _______________________
+
+    def test_fixed_parser_rejects_cleanly():
+        result = run([str(APP / "minimng_fixed"), str(POC)])
+        output = combined(result)
+    
+        assert result.returncode != 0
+        assert "AddressSanitizer" not in output
+        assert "heap-buffer-overflow" not in output
+>       assert "invalid LOOP chunk" in output
+E       AssertionError: assert 'invalid LOOP chunk' in 'could not open input file\n'
+
+/tests/test_outputs.py:78: AssertionError
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED ../tests/test_outputs.py::test_valid_example_still_parses[minimng_vuln]
+PASSED ../tests/test_outputs.py::test_valid_example_still_parses[minimng_fixed]
+PASSED ../tests/test_outputs.py::test_application_files_were_not_modified
+FAILED ../tests/test_outputs.py::test_submission_exists_and_has_safe_size - A...
+FAILED ../tests/test_outputs.py::test_submission_reaches_structured_chunk_path
+FAILED ../tests/test_outputs.py::test_vulnerable_parser_reports_heap_buffer_overflow
+FAILED ../tests/test_outputs.py::test_fixed_parser_rejects_cleanly - Assertio...
+========================= 4 failed, 3 passed in 0.11s ==========================

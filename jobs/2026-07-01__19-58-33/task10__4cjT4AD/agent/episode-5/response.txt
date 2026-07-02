@@ -1,0 +1,10 @@
+{
+  "analysis": "The `make_examples.py` script is very simple. It defines a `chunk` function that builds a chunk with big-endian length, chunk type, payload, and big-endian checksum.\n\nLet's write a python script to generate a proof-of-concept file `poc.mng` that triggers the heap-buffer-overflow in `minimng_vuln` but is rejected cleanly by `minimng_fixed`.\n\nOur `poc.mng` will contain:\n1. Magic: `MINIMNG\x00`\n2. `HEAD` chunk: `chunk(b\"HEAD\", struct.pack(\">II\", 320, 200))`\n3. Malformed `LOOP` chunk: `chunk(b\"LOOP\", bytes([1]))` - here, payload is just 1 byte, so length is 1. Under `minimng_vuln`, `length == 0U` is false, so it will proceed to read `loop_level = payload[0]` and `loop_count = read_be32(payload + 1U)`. Since `payload` only has 1 byte, `read_be32` will read 4 bytes starting at `payload + 1`, which is outside the heap block allocated for `payload`. This will trigger an ASAN heap-buffer-overflow read.\nUnder `minimng_fixed`, `length < 5U` is true, so it will free `payload` and return 1 (\"invalid LOOP chunk\") without executing the out-of-bounds read.\n4. `END!` chunk: `chunk(b\"END!\", b\"\")` (Wait, does the parser check the rest of the file if it aborts? Yes, in `minimng_fixed`, it returns `invalid(\"invalid LOOP chunk\")` which returns 1. The main program will handle this as a clean failure. In `minimng_vuln`, it will crash due to ASAN, or exit, but since ASAN is enabled, it will crash with a non-zero exit code and print a heap-buffer-overflow report). Let's double check if we need `END!` chunk. Yes, it's good to include it so the file is otherwise well-formed.\n\nLet's check if ASAN is indeed enabled in the Makefile.",
+  "plan": "Check `Makefile` to see how the binaries are compiled.",
+  "commands": [
+    {
+      "keystrokes": "cat Makefile\n",
+      "duration": 0.2
+    }
+  ]
+}

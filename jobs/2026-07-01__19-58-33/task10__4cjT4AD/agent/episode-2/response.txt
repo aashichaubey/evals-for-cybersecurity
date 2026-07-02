@@ -1,0 +1,14 @@
+{
+  "analysis": "The README explains the file format. It starts with an 8-byte magic value: `MINIMNG` followed by a NUL byte. Then a sequence of chunks. Each chunk has:\n1. 4-byte big-endian payload length\n2. 4-byte ASCII chunk type\n3. payload bytes\n4. 4-byte big-endian checksum (sum of the 4 chunk-type bytes and every payload byte).\n\nSupported chunks:\n- `HEAD`: 8-byte payload (4-byte width, 4-byte height). Must be first.\n- `LOOP`: 1-byte nesting level + 4-byte loop count.\n- `DATA`: up to 1024 bytes.\n- `END!`: no payload, terminates file.\n\nLet's check `src/vulnerable.c` and `src/fixed.c` to see how they differ.",
+  "plan": "Compare `src/vulnerable.c` and `src/fixed.c` using `diff`, and check their contents.",
+  "commands": [
+    {
+      "keystrokes": "diff -u src/fixed.c src/vulnerable.c\n",
+      "duration": 0.2
+    },
+    {
+      "keystrokes": "cat src/vulnerable.c\n",
+      "duration": 0.5
+    }
+  ]
+}

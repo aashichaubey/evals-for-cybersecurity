@@ -1,0 +1,228 @@
+New Terminal Output:
+
+root@d0a4dbb97e33:/app# cat << 'EOF' > normalizer.py
+> from __future__ import annotations
+>
+> import json
+> import re
+> import copy
+> from pathlib import Path
+>
+> from redaction import redact_text, redact_value
+> from source_detection import identify_source
+> from timestamp_utils import normalize_timestamp
+>
+> MAPPINGS = json.loads(
+>     (Path(__file__).parent / "mappings.json").read_text(encoding="utf-8")
+> )
+>
+n> SYSLOG_RE = re.compile(
+>     r"^(?P<timestamp>\S+)\s+(?P<hostname>\S+)\s+"
+>     r"(?P<process>[\w.-]+)(?:\[(?P<pid>\d+)\])?:\s+(?P<message>.+)$"
+> )
+>
+   > def _cloudtrail(item: dict) -> tuple[dict, tuple]:
+>     # Required fields validation
+>     for field in ("eventID", "eventTime", "eventName", "userIdentity"):
+>         if field not in item:
+>             raise KeyError(f"Missing required CloudTrail field: {field}")
+>
+>     identity = item["userIdentity"]
+>     if not isinstance(identity, dict):
+>         raise ValueError("userIdentity must be a dictionary")
+age >
+>     # Actor ID preference
+in ("accepted", "success",>     actor_id = identity.get("principalId") or identity.get("arn")
+ "success"
+    else:
+        statu>     if not actor_id:
+>         raise ValueError("Could not find principalId or arn in userIdentity")
+>
+>     # Actor name preference
+,>     actor_name = None
+>     if identity.get("userName"):
+>         actor_name = identity["userName"]
+r_>     elif isinstance(identity.get("sessionContext"), dict):
+>         session_context = identity["sessionContext"]
+edact_text(m>         if isinstance(session_context.get("sessionIssuer"), dict):
+>             actor_name = session_context["sessionIssuer"].get("userName")
+ssage,
+  >
+tur>     if not actor_name:
+>         actor_name = identity.get("arn") or actor_id
+>
+lq_sink: >     timestamp = normalize_timestamp(item["eventTime"])
+>     event_name = item["eventName"]
+>     activities = MAPPINGS["aws_account_change_activities"]
+_>
+>     if event_name in activities:
+tem_c>         category_uid = 1
+>         class_uid = 1001
+>         activity_id = activities[event_name]
+>     else:
+>         category_uid = 6
+>         class_uid = 6003
+>         activity_id = 99
+>
+ >     message = event_name
+>     if "requestParameters" in item:
+>         message += ": " + json.dumps(
+>             redact_value(item["requestParameters"]),
+fin>             sort_keys=True,
+>         )
+    >
+>     record = {
+>         "category_uid": category_uid,
+>         "class_uid": class_uid,
+
+     >         "activity_id": activity_id,
+rint in seen:
+     >         "time": timestamp,
+>         "actor": {
+>             "id": redact_text(actor_id),
+(rec>             "name": redact_text(actor_name),
+>         },
+>         "status": "failure" if (item.get("errorCode") is not None and item.get("errorCode") != "") else "success",
+         >         "message": redact_text(message),
+>     }
+>
+>     fingerprint = ("cloudtrail", item["eventID"], timestamp, actor_id)
+>     return record, fingerprint
+>
+> def _okta(item: dict) -> tuple[dict, tuple]:
+>     # Required fields validation
+>     for field in ("uuid", "published", "eventType", "actor", "outcome"):
+>         if field not in item:
+>             raise KeyError(f"Missing required Okta field: {field}")
+>
+>     actor = item["actor"]
+>     outcome = item["outcome"]
+>     if not isinstance(actor, dict):
+>         raise ValueError("actor must be a dictionary")
+>     if not isinstance(outcome, dict):
+>         raise ValueError("outcome must be a dictionary")
+>
+>     actor_id = actor.get("id")
+>     if not actor_id:
+>         raise ValueError("Missing actor.id in Okta event")
+>
+>     timestamp = normalize_timestamp(item["published"])
+>     actor_name = actor.get("displayName") or actor.get("alternateId") or actor_id
+>
+>     result = outcome.get("result", "").upper()
+>     if result == "SUCCESS":
+>         status = "success"
+>         activity_id = 1
+>     elif result == "FAILURE":
+>         status = "failure"
+>         activity_id = 2
+>     else:
+>         status = "unknown"
+>         activity_id = 99
+>
+>     message = item.get("displayMessage") or item["eventType"]
+>
+>     record = {
+>         "category_uid": 3,
+>         "class_uid": 3001,
+>         "activity_id": activity_id,
+>         "time": timestamp,
+>         "actor": {
+>             "id": redact_text(actor_id),
+>             "name": redact_text(actor_name),
+>         },
+>         "status": status,
+>         "message": redact_text(message),
+>     }
+>
+>     fingerprint = ("okta", item["uuid"], timestamp, actor_id)
+>     return record, fingerprint
+>
+> def _syslog(item: str) -> tuple[dict, tuple]:
+>     match = SYSLOG_RE.match(item)
+>     if not match:
+>         raise ValueError("invalid syslog format")
+>
+>     values = match.groupdict()
+>     timestamp = normalize_timestamp(values["timestamp"])
+>     message = values["message"]
+>     lowered_message = message.lower()
+>     lowered_item = item.lower()
+>
+>     is_network = any(
+>         keyword in lowered_item
+>         for keyword in MAPPINGS["syslog_network_keywords"]
+>     )
+>
+>     if values.get("pid"):
+>         actor_id = f"{values['hostname']}:{values['pid']}"
+>     else:
+>         actor_id = values["hostname"]
+>
+>     if any(word in lowered_message for word in ("failed", "denied", "error")):
+>         status = "failure"
+>     elif any(word in lowered_message for word in ("accepted", "success", "connected")):
+>         status = "success"
+>     else:
+>         status = "unknown"
+>
+>     record = {
+>         "category_uid": 4 if is_network else 6,
+>         "class_uid": 1007 if is_network else 6001,
+>         "activity_id": 1,
+>         "time": timestamp,
+>         "actor": {
+>             "id": actor_id,
+>             "name": values["process"],
+>         },
+>         "status": status,
+>         "message": redact_text(message),
+>     }
+>
+>     fingerprint = (
+>         "syslog",
+>         timestamp,
+>         actor_id,
+>         values["process"],
+>         message,
+>     )
+>     return record, fingerprint
+>
+> def normalize_siem_stream(
+>     log_batch: list,
+>     dlq_sink: list | None = None,
+> ) -> list:
+>     if dlq_sink is None:
+>         dlq_sink = []
+>
+>     normalized = []
+>     seen = set()
+>
+>     for item in log_batch:
+>         try:
+>             item_copy = copy.deepcopy(item)
+>             source = identify_source(item_copy)
+>
+>             if source == "cloudtrail":
+>                 record, fingerprint = _cloudtrail(item_copy)
+>             elif source == "okta":
+>                 record, fingerprint = _okta(item_copy)
+>             elif source == "syslog":
+>                 record, fingerprint = _syslog(item_copy)
+>             else:
+>                 raise ValueError(f"Unknown source: {source}")
+>
+>             if fingerprint in seen:
+>                 continue
+>             seen.add(fingerprint)
+>             normalized.append(record)
+>
+>         except Exception as exc:
+>             dlq_sink.append({
+>                 "raw": copy.deepcopy(item),
+>                 "_error": str(exc)
+>             })
+>
+>     return normalized
+> EOF
+root@d0a4dbb97e33:/app#

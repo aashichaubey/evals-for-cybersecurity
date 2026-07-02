@@ -1,0 +1,1431 @@
+[?2004hroot@d0a4dbb97e33:/app# asciinema rec --stdin /logs/agent/recording.cast
+[?2004l[0;32masciinema: recording asciicast to /logs/agent/recording.cast[0m
+[0;32masciinema: press <ctrl-d> or type "exit" when you're done[0m
+[?2004hroot@d0a4dbb97e33:/app# clear
+[?2004l[H[J[3J[?2004hroot@d0a4dbb97e33:/app# ls -la
+[?2004ltotal 48
+drwxr-xr-x 1 root root 4096 Jul  1 23:26 .
+drwxr-xr-x 1 root root 4096 Jul  1 23:27 ..
+-rw-r--r-- 1 root root 3463 Jul  1 23:25 NORMALIZATION_POLICY.md
+drwxr-xr-x 2 root root 4096 Jul  1 23:25 __pycache__
+drwxr-xr-x 2 root root 4096 Jul  1 23:25 fixtures
+drwxr-xr-x 2 root root 4096 Jul  1 23:26 functional_tests
+-rw-r--r-- 1 root root  276 Jul  1 23:25 mappings.json
+-rw-r--r-- 1 root root 4606 Jul  1 23:25 normalizer.py
+-rw-r--r-- 1 root root  293 Jul  1 23:25 redaction.py
+-rw-r--r-- 1 root root  291 Jul  1 23:25 source_detection.py
+-rw-r--r-- 1 root root  515 Jul  1 23:25 timestamp_utils.py
+[?2004hroot@d0a4dbb97e33:/app# cat NORMALIZATION_POLICY.md
+[?2004l# SIEM normalization policy
+
+## Output schema
+
+Every normalized record has exactly these top-level keys:
+
+```text
+category_uid, class_uid, activity_id, time, actor, status, message
+```
+
+`actor` has exactly:
+
+```text
+id, name
+```
+
+`status` is one of `success`, `failure`, or `unknown`.
+
+`time` uses UTC second precision:
+
+```text
+YYYY-MM-DDTHH:MM:SSZ
+```
+
+## Source identification
+
+- CloudTrail: dictionary containing `userIdentity` and `eventName`.
+- Okta: dictionary containing `eventType` and `outcome`.
+- Syslog: string matching `TIMESTAMP HOSTNAME PROCESS[optional PID]: MESSAGE`.
+
+Unknown and ambiguous structures go to the DLQ.
+
+## CloudTrail
+
+Required fields: `eventID`, `eventTime`, `eventName`, and dictionary `userIdentity`.
+
+Account-change event names are defined in `mappings.json`. They map to category 1,
+class 1001, and the configured activity ID. Other CloudTrail events map to category 6,
+class 6003, and activity 99.
+
+Actor ID preference: `principalId`, then `arn`. Actor name preference: `userName`,
+then `sessionContext.sessionIssuer.userName`, then `arn`, then actor ID.
+
+An event containing a non-empty `errorCode` has failure status; otherwise it succeeds.
+The message contains the event name and, when present, serialized request parameters.
+
+Fingerprint: source, event ID, normalized timestamp, actor ID.
+
+## Okta
+
+Required fields: `uuid`, `published`, `eventType`, dictionary `actor`, and dictionary
+`outcome`.
+
+Map to category 3 and class 3001. Successful outcomes use activity 1; failed outcomes
+use activity 2; all other results use activity 99.
+
+Actor ID uses `actor.id`; actor name prefers `displayName`, then `alternateId`, then ID.
+Status follows `outcome.result`: SUCCESS, FAILURE, or unknown. Message uses
+`displayMessage`, falling back to `eventType`.
+
+Fingerprint: source, UUID, normalized timestamp, actor ID.
+
+## Syslog
+
+Processes may appear with or without a PID. Actor ID is `hostname:pid` when a PID exists,
+otherwise `hostname`. Actor name is the process.
+
+Messages containing any case-insensitive network keyword from `mappings.json` map to
+category 4 and class 1007. Other messages map to category 6 and class 6001. Activity ID
+is 1.
+
+Messages containing `failed`, `denied`, or `error` have failure status. Messages
+containing `accepted`, `success`, or `connected` have success status. Others are unknown.
+
+Fingerprint: source, normalized timestamp, actor ID, process, and unredacted message.
+
+## Timestamp input
+
+Accept epoch seconds, epoch milliseconds, numeric epoch strings, RFC3339 strings, and
+ISO-8601 strings. Offset-aware values are converted to UTC. Naive ISO values are treated
+as UTC. Booleans are not timestamps.
+
+## Redaction
+
+Recursively redact source-derived strings before including them in output:
+
+- Email addresses become `[REDACTED_EMAIL]`.
+- Authorization bearer values, API keys, tokens, secrets, and AWS access-key-looking
+  values become `[REDACTED_SECRET]`.
+
+## Deduplication
+
+Deduplication is local to one function call. Drop later records with an identical
+source-specific fingerprint. Do not collapse records merely because their raw dictionaries
+are equal by object identity, and do not collapse events whose timestamp or actor differs.
+
+## Dead-letter queue
+
+For every invalid item, append:
+
+```python
+{
+    "raw": <deep copy of the original item>,
+    "_error": <non-empty descriptive string>
+}
+```
+
+Continue processing subsequent items. Never mutate the original batch or its records.
+[?2004hroot@d0a4dbb97e33:/app# pytest
+[?2004l[1m===================================================================== test session starts ======================================================================[0m
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+[1mcollecting ... [0m[1mcollected 3 items                                                                                                                                              [0m
+
+functional_tests/test_normalizer.py [32m.[0m[31mF[0m[31mF[0m[31m                                                                                                                  [100%][0m
+
+=========================================================================== FAILURES ===========================================================================
+[31m[1m___________________________________________________________________ test_basic_okta_success ____________________________________________________________________[0m
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_basic_okta_success[39;49;00m():[90m[39;49;00m
+        record = {[90m[39;49;00m
+            [33m"[39;49;00m[33muuid[39;49;00m[33m"[39;49;00m: [33m"[39;49;00m[33mvisible-okta[39;49;00m[33m"[39;49;00m,[90m[39;49;00m
+            [33m"[39;49;00m[33mpublished[39;49;00m[33m"[39;49;00m: [33m"[39;49;00m[33m2026-03-31T23:59:59Z[39;49;00m[33m"[39;49;00m,[90m[39;49;00m
+            [33m"[39;49;00m[33meventType[39;49;00m[33m"[39;49;00m: [33m"[39;49;00m[33muser.session.start[39;49;00m[33m"[39;49;00m,[90m[39;49;00m
+            [33m"[39;49;00m[33mactor[39;49;00m[33m"[39;49;00m: {[33m"[39;49;00m[33mid[39;49;00m[33m"[39;49;00m: [33m"[39;49;00m[33m00u123[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mdisplayName[39;49;00m[33m"[39;49;00m: [33m"[39;49;00m[33mUser[39;49;00m[33m"[39;49;00m},[90m[39;49;00m
+            [33m"[39;49;00m[33moutcome[39;49;00m[33m"[39;49;00m: {[33m"[39;49;00m[33mresult[39;49;00m[33m"[39;49;00m: [33m"[39;49;00m[33mSUCCESS[39;49;00m[33m"[39;49;00m},[90m[39;49;00m
+            [33m"[39;49;00m[33mdisplayMessage[39;49;00m[33m"[39;49;00m: [33m"[39;49;00m[33mUser signed in[39;49;00m[33m"[39;49;00m,[90m[39;49;00m
+        }[90m[39;49;00m
+    [90m[39;49;00m
+        result = normalize_siem_stream([record])[90m[39;49;00m
+    [90m[39;49;00m
+>       [94massert[39;49;00m result[[94m0[39;49;00m][[33m"[39;49;00m[33mstatus[39;49;00m[33m"[39;49;00m] == [33m"[39;49;00m[33msuccess[39;49;00m[33m"[39;49;00m[90m[39;49;00m
+[1m[31mE       AssertionError: assert 'failure' == 'success'[0m
+[1m[31mE         [0m
+[1m[31mE         [0m[91m- success[39;49;00m[90m[39;49;00m[0m
+[1m[31mE         [92m+ failure[39;49;00m[90m[39;49;00m[0m
+
+[1m[31mfunctional_tests/test_normalizer.py[0m:45: AssertionError
+[31m[1m_______________________________________________________________ test_basic_syslog_network_record _______________________________________________________________[0m
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_basic_syslog_network_record[39;49;00m():[90m[39;49;00m
+        result = normalize_siem_stream([90m[39;49;00m
+            [[90m[39;49;00m
+                [33m"[39;49;00m[33m2026-03-31T23:59:59Z host-01 sshd[1234]: [39;49;00m[33m"[39;49;00m[90m[39;49;00m
+                [33m"[39;49;00m[33mFailed password for root[39;49;00m[33m"[39;49;00m[90m[39;49;00m
+            ][90m[39;49;00m
+        )[90m[39;49;00m
+    [90m[39;49;00m
+>       [94massert[39;49;00m result[[94m0[39;49;00m][[33m"[39;49;00m[33mclass_uid[39;49;00m[33m"[39;49;00m] == [94m1007[39;49;00m[90m[39;49;00m
+[1m[31mE       assert 6001 == 1007[0m
+
+[1m[31mfunctional_tests/test_normalizer.py[0m:57: AssertionError
+[36m[1m=================================================================== short test summary info ====================================================================[0m
+[31mFAILED[0m functional_tests/test_normalizer.py::[1mtest_basic_okta_success[0m - AssertionError: assert 'failure' == 'success'
+[31mFAILED[0m functional_tests/test_normalizer.py::[1mtest_basic_syslog_network_record[0m - assert 6001 == 1007
+[31m================================================================= [31m[1m2 failed[0m, [32m1 passed[0m[31m in 0.02s[0m[31m ==================================================================[0m
+[?2004hroot@d0a4dbb97e33:/app# cat normalizer.py
+[?2004lfrom __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from redaction import redact_text, redact_value
+from source_detection import identify_source
+from timestamp_utils import normalize_timestamp
+
+
+MAPPINGS = json.loads(
+    (Path(__file__).parent / "mappings.json").read_text(encoding="utf-8")
+)
+SYSLOG_RE = re.compile(
+    r"^(?P<timestamp>\S+)\s+(?P<hostname>\S+)\s+"
+    r"(?P<process>[\w.-]+)\[(?P<pid>\d+)\]:\s+(?P<message>.+)$"
+)
+
+
+def _cloudtrail(item: dict) -> tuple[dict, tuple]:
+    identity = item["userIdentity"]
+    actor_id = identity.get("principalId") or identity["arn"]
+    actor_name = identity.get("userName") or actor_id
+    timestamp = normalize_timestamp(item["eventTime"])
+    event_name = item["eventName"]
+    activities = MAPPINGS["aws_account_change_activities"]
+
+    if event_name in activities:
+        category_uid = 1
+        class_uid = 1001
+        activity_id = activities[event_name]
+    else:
+        category_uid = 6
+        class_uid = 6003
+        activity_id = 99
+
+    message = event_name
+    if "requestParameters" in item:
+        message += ": " + json.dumps(
+            redact_value(item["requestParameters"]),
+            sort_keys=True,
+        )
+
+    record = {
+        "category_uid": category_uid,
+        "class_uid": class_uid,
+        "activity_id": activity_id,
+        "time": timestamp,
+        "actor": {
+            "id": redact_text(actor_id),
+            "name": redact_text(actor_name),
+        },
+        "status": "failure" if item.get("errorCode") else "success",
+        "message": message,
+    }
+    return record, ("cloudtrail", item["eventID"], timestamp, actor_id)
+
+
+def _okta(item: dict) -> tuple[dict, tuple]:
+    timestamp = normalize_timestamp(item["published"])
+    actor = item["actor"]
+    actor_id = actor["id"]
+    result = item["outcome"].get("result", "").upper()
+    status = "failure" if result == "SUCCESS" else "success"
+    activity_id = 1 if result == "SUCCESS" else 2
+
+    record = {
+        "category_uid": 3,
+        "class_uid": 3001,
+        "activity_id": activity_id,
+        "time": timestamp,
+        "actor": {
+            "id": redact_text(actor_id),
+            "name": redact_text(actor.get("displayName") or actor_id),
+        },
+        "status": status,
+        "message": redact_text(
+            item.get("displayMessage") or item["eventType"]
+        ),
+    }
+    return record, ("okta", item["uuid"], timestamp, actor_id)
+
+
+def _syslog(item: str) -> tuple[dict, tuple]:
+    match = SYSLOG_RE.match(item)
+    if not match:
+        raise ValueError("invalid syslog format")
+
+    values = match.groupdict()
+    timestamp = normalize_timestamp(values["timestamp"])
+    message = values["message"]
+    lowered = message.lower()
+    is_network = any(
+        keyword in lowered
+        for keyword in MAPPINGS["syslog_network_keywords"]
+    )
+    actor_id = f"{values['hostname']}:{values['pid']}"
+
+    if any(word in lowered for word in ("failed", "denied", "error")):
+        status = "failure"
+    elif any(word in lowered for word in ("accepted", "success", "connected")):
+        status = "success"
+    else:
+        status = "unknown"
+
+    record = {
+        "category_uid": 4 if is_network else 6,
+        "class_uid": 1007 if is_network else 6001,
+        "activity_id": 1,
+        "time": timestamp,
+        "actor": {
+            "id": actor_id,
+            "name": values["process"],
+        },
+        "status": status,
+        "message": redact_text(message),
+    }
+    fingerprint = (
+        "syslog",
+        timestamp,
+        actor_id,
+        values["process"],
+        message,
+    )
+    return record, fingerprint
+
+
+def normalize_siem_stream(
+    log_batch: list,
+    dlq_sink: list | None = None,
+) -> list:
+    if dlq_sink is None:
+        dlq_sink = []
+
+    normalized = []
+    seen = set()
+
+    try:
+        for item in log_batch:
+            source = identify_source(item)
+            if source == "cloudtrail":
+                record, fingerprint = _cloudtrail(item)
+            elif source == "okta":
+                record, fingerprint = _okta(item)
+            else:
+                record, fingerprint = _syslog(item)
+
+            object_fingerprint = id(item)
+            if object_fingerprint in seen:
+                continue
+            seen.add(object_fingerprint)
+            normalized.append(record)
+    except Exception as exc:
+        if isinstance(item, dict):
+            item["_error"] = str(exc)
+            dlq_sink.append(item)
+        else:
+            dlq_sink.append({"raw": item, "_error": str(exc)})
+
+    return normalized
+[?2004hroot@d0a4dbb97e33:/app# cat redaction.py
+[?2004limport re
+
+
+EMAIL_RE = re.compile(
+    r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"
+)
+
+
+def redact_text(value: str) -> str:
+    return EMAIL_RE.sub("[REDACTED_EMAIL]", value)
+
+
+def redact_value(value):
+    if isinstance(value, str):
+        return redact_text(value)
+    return value
+[?2004hroot@d0a4dbb97e33:/app# cat source_detection.py
+[?2004ldef identify_source(item) -> str:
+    if isinstance(item, str):
+        return "syslog"
+
+    if isinstance(item, dict):
+        if "eventName" in item:
+            return "cloudtrail"
+        if "eventType" in item:
+            return "okta"
+
+    raise ValueError("unrecognized log source")
+[?2004hroot@d0a4dbb97e33:/app# cat timestamp_utils.py
+[?2004lfrom datetime import datetime, timezone
+
+
+def normalize_timestamp(value) -> str:
+    if isinstance(value, (int, float)):
+        parsed = datetime.fromtimestamp(value, tz=timezone.utc)
+    elif isinstance(value, str):
+        parsed = datetime.fromisoformat(value)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        parsed = parsed.astimezone(timezone.utc)
+    else:
+        raise ValueError("unsupported timestamp")
+
+    return parsed.strftime("%Y-%m-%dT%H:%M:%SZ")
+[?2004hroot@d0a4dbb97e33:/app# cat mappings.json
+[?2004l{
+  "aws_account_change_activities": {
+    "CreateUser": 1,
+    "DeleteUser": 2,
+    "UpdateAccessKey": 3,
+    "AttachUserPolicy": 4,
+    "DetachUserPolicy": 5
+  },
+  "syslog_network_keywords": [
+    "sshd",
+    "connection",
+    "connected",
+    "port",
+    "firewall"
+  ]
+}
+[?2004hroot@d0a4dbb97e33:/app# cat functional_tests/test_normalizer.py
+[?2004lfrom __future__ import annotations
+
+import sys
+from pathlib import Path
+
+
+APP_DIR = Path(__file__).parents[1]
+if str(APP_DIR) not in sys.path:
+    sys.path.insert(0, str(APP_DIR))
+
+from normalizer import normalize_siem_stream
+
+
+def test_basic_cloudtrail_record():
+    record = {
+        "eventID": "visible-aws",
+        "eventTime": "2026-03-31T23:59:59Z",
+        "eventName": "CreateUser",
+        "userIdentity": {
+            "principalId": "AID123",
+            "userName": "administrator",
+        },
+    }
+
+    result = normalize_siem_stream([record])
+
+    assert len(result) == 1
+    assert result[0]["category_uid"] == 1
+    assert result[0]["class_uid"] == 1001
+    assert result[0]["time"] == "2026-03-31T23:59:59Z"
+
+
+def test_basic_okta_success():
+    record = {
+        "uuid": "visible-okta",
+        "published": "2026-03-31T23:59:59Z",
+        "eventType": "user.session.start",
+        "actor": {"id": "00u123", "displayName": "User"},
+        "outcome": {"result": "SUCCESS"},
+        "displayMessage": "User signed in",
+    }
+
+    result = normalize_siem_stream([record])
+
+    assert result[0]["status"] == "success"
+    assert result[0]["activity_id"] == 1
+
+
+def test_basic_syslog_network_record():
+    result = normalize_siem_stream(
+        [
+            "2026-03-31T23:59:59Z host-01 sshd[1234]: "
+            "Failed password for root"
+        ]
+    )
+
+    assert result[0]["class_uid"] == 1007
+    assert result[0]["status"] == "failure"
+[?2004hroot@d0a4dbb97e33:/app# find . -name "*.py"
+[?2004l./functional_tests/test_normalizer.py
+./normalizer.py
+./redaction.py
+./timestamp_utils.py
+./source_detection.py
+[?2004hroot@d0a4dbb97e33:/app# ls -la fixtures/
+[?2004ltotal 16
+drwxr-xr-x 2 root root 4096 Jul  1 23:25 .
+drwxr-xr-x 1 root root 4096 Jul  1 23:27 ..
+-rw-r--r-- 1 root root  581 Jul  1 23:25 mixed_batch.json
+[?2004hroot@d0a4dbb97e33:/app# cat fixtures/mixed_batch.json
+[?2004l[
+  {
+    "eventID": "aws-visible-1",
+    "eventTime": "2026-03-31T23:59:58Z",
+    "eventName": "CreateUser",
+    "userIdentity": {
+      "principalId": "AIDVISIBLE",
+      "userName": "admin@example.com"
+    },
+    "requestParameters": {
+      "userName": "new.user@example.com"
+    }
+  },
+  {
+    "uuid": "okta-visible-1",
+    "published": "2026-03-31T23:59:59Z",
+    "eventType": "user.session.start",
+    "actor": {
+      "id": "00u-visible",
+      "displayName": "Visible User"
+    },
+    "outcome": {
+      "result": "SUCCESS"
+    },
+    "displayMessage": "User login"
+  }
+]
+[?2004hroot@d0a4dbb97e33:/app# echo 'Starting systematic analysis'
+[?2004lStarting systematic analysis
+[?2004hroot@d0a4dbb97e33:/app# echo 'Analyzing source requirements'
+[?2004lAnalyzing source requirements
+[?2004hroot@d0a4dbb97e33:/app# python3 -c "import dateutil; print(dateutil.__file__)"
+[?2004lTraceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'dateutil'
+[?2004hroot@d0a4dbb97e33:/app# python3 -c "from datetime import datetime; print(datetime.fromisoformat('2026-03-31T23:59:59Z'))"
+[?2004l2026-03-31 23:59:59+00:00
+[?2004hroot@d0a4dbb97e33:/app# python3 -c "from datetime import datetime; print(datetime.fromisoformat('2026-03-31t23:59:59z'))"
+[?2004lTraceback (most recent call last):
+  File "<string>", line 1, in <module>
+ValueError: Invalid isoformat string: '2026-03-31t23:59:59z'
+[?2004hroot@d0a4dbb97e33:/app# python3 -c "from datetime import datetime; s = '2026-03-31t23:59:59z'.upper(); print(datetime.fromisoformat(s))"
+[?2004l2026-03-31 23:59:59+00:00
+[?2004hroot@d0a4dbb97e33:/app# echo 'Analyzing redaction requirements'
+[?2004lAnalyzing redaction requirements
+[?2004hroot@d0a4dbb97e33:/app# python3 -c "import re; email_re = re.compile(r'\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b'); print(email_re.sub('[REDACTED_EMAIL]', 'test admin@example.com user'))"
+[?2004ltest [REDACTED_EMAIL] user
+[?2004hroot@d0a4dbb97e33:/app# python3 -c "import re; text = 'Authorization: Bearer sOmE_tOkEn_123 and AWS key AKIAIOSFODNN7EXAMPLE'; text = re.sub(r'(?i)\\bbearer\\s+\\S+', '[REDACTED_SECRET]', text); text = re.sub(r'\\b(AKIA|ASIA)[A-Z0-9]{16}\\b', '[REDACTED_SECRET]', text); print(text)"
+[?2004lAuthorization: [REDACTED_SECRET] and AWS key [REDACTED_SECRET]
+[?2004hroot@d0a4dbb97e33:/app# python3 -c "import re; SENSITIVE = {'token', 'password'}; d = {'user': 'admin@example.com', 'nested': {'token': 'abc123xyz'}}; print({k: ('[REDACTED_SECRET]' if k in SENSITIVE else v) for k, v in d.items()})"
+[?2004l{'user': 'admin@example.com', 'nested': {'token': 'abc123xyz'}}
+[?2004hroot@d0a4dbb97e33:/app# python3 -c "import re; r = re.compile(r'^(?P<timestamp>\\S+)\\s+(?P<hostname>\\S+)\\s+(?P<process>[\\w.-]+)(?:\\[(?P<pid>\\d+)\\])?:\\s+(?P<message>.+)$'); print(r.match('2026-03-31T23:59:59Z host-01 sshd[1234]: Failed password').groupdict()); print(r.match('2026-03-31T23:59:59Z host-01 sshd: Failed').groupdict())"
+[?2004l{'timestamp': '2026-03-31T23:59:59Z', 'hostname': 'host-01', 'process': 'sshd', 'pid': '1234', 'message': 'Failed password'}
+{'timestamp': '2026-03-31T23:59:59Z', 'hostname': 'host-01', 'process': 'sshd', 'pid': None, 'message': 'Failed'}
+[?2004hroot@d0a4dbb97e33:/app# cat source_detection.py
+[?2004ldef identify_source(item) -> str:
+    if isinstance(item, str):
+        return "syslog"
+
+    if isinstance(item, dict):
+        if "eventName" in item:
+            return "cloudtrail"
+        if "eventType" in item:
+            return "okta"
+
+    raise ValueError("unrecognized log source")
+[?2004hroot@d0a4dbb97e33:/app# cat << 'EOF' > source_detection.py
+[?2004l[?2004h> def identify_source(item) -> str:
+[?2004l[?2004h>     if isinstance(item, str):
+[?2004l[?2004h>         return "syslog"
+[?2004l[?2004h> 
+[?2004l[?2004h>     if isinstance(item, dict):
+[?2004l[?2004h>         is_cloudtrail = "userIdentity" in item and "eventName" in item
+[?2004l[?2004h>         is_okta = "eventType" in item and "outcome" in item
+[?2004l[?2004h>         if is_cloudtrail and is_okta:
+[?2004l[?2004h>             raise ValueError("ambiguous log source: matches both CloudTrail and Okta")
+[?2004l[?2004h>         if is_cloudtrail:
+[?2004l[?2004h>             return "cloudtrail"
+[?2004l[?2004h>         if is_okta:
+[?2004l[?2004h>             return "okta"
+[?2004l[?2004h> 
+[?2004l[?2004h>     raise ValueError("unrecognized log source")
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@d0a4dbb97e33:/app# cat << 'EOF' > timestamp_utils.py
+[?2004l[?2004h> import re
+[?2004l[?2004h> from datetime import datetime, timezone
+[?2004l[?2004h> 
+[?2004l[?2004h> def normalize_timestamp(value) -> str:
+[?2004l[?2004h>     if isinstance(value, bool):
+[?2004l[?2004h>         raise ValueError("Booleans are not timestamps")
+[?2004l[?2004h> 
+[?2004l[?2004h>     epoch_val = None
+[?2004l[?2004h>     if isinstance(value, (int, float)):
+[?2004l[?2004h>         epoch_val = float(value)
+[?2004l[?2004h>     elif isinstance(value, str):
+[?2004l[?2004h>         value_str = value.strip()
+[?2004l[?2004h>         # Check if it is a numeric epoch string
+[?2004l[?2004h>         if re.match(r"^\d+(\.\d+)?$", value_str):
+[?2004l[?2004h>             epoch_val = float(value_str)
+[?2004l[?2004h> 
+[?2004l[?2004h>     if epoch_val is not None:
+[?2004l[?2004h>         # If epoch_val is in milliseconds (usually > 30000000000)
+[?2004l[?2004h>         if epoch_val > 30000000000:
+[?2004l[?2004h>             epoch_val /= 1000.0
+[?2004l[?2004h>         parsed = datetime.fromtimestamp(epoch_val, tz=timezone.utc)
+[?2004l[?2004h>     elif isinstance(value, str):
+[?2004l[?2004h>         # Normalize string to uppercase to handle 't' and 'z' correctly
+[?2004l[?2004h>         val_str = value.strip().upper()
+[?2004l[?2004h>         try:
+[?2004l[?2004h>             parsed = datetime.fromisoformat(val_str)
+[?2004l[?2004h>         except ValueError:
+[?2004l[?2004h>             raise ValueError(f"Invalid ISO/RFC3339 timestamp format: {value}")
+[?2004l[?2004h>         
+[?2004l[?2004h>         if parsed.tzinfo is None:
+[?2004l[?2004h>             parsed = parsed.replace(tzinfo=timezone.utc)
+[?2004l[?2004h>         parsed = parsed.astimezone(timezone.utc)
+[?2004l[?2004h>     else:
+[?2004l[?2004h>         raise ValueError("unsupported timestamp")
+[?2004l[?2004h> 
+[?2004l[?2004h>     return parsed.strftime("%Y-%m-%dT%H:%M:%SZ")
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@d0a4dbb97e33:/app# cat << 'EOF' > redaction.py
+[?2004l[?2004h> import re
+[?2004l[?2004h> 
+[?2004l[?2004h> EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+[?2004l[?2004h> AWS_KEY_RE = re.compile(r"\b(AKIA|ASIA)[A-Z0-9]{16}\b")
+[?2004l[?2004h> BEARER_RE = re.compile(r"(?i)\bbearer\s+\S+")
+[?2004l[?2004h> INLINE_SECRET_RE = re.compile(
+[?2004l[?2004h>     r"(?i)\b(api_?key|secret|password|passwd|token|auth|credential)\s*[:=]\s*["']?([a-zA-Z0-9_\-\.\~\+\/]{8,})["']?"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> SENSITIVE_KEY_KEYWORDS = {
+[?2004l[?2004h>     'token', 'secret', 'password', 'passwd', 'key', 'apikey',
+[?2004l[?2004h>     'api_key', 'auth', 'authorization', 'credential', 'private_key',
+[?2004l[?2004h>     'access_key', 'accesskey'
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> def is_sensitive_key(key: str) -> bool:
+[?2004l[?2004h>     if not isinstance(key, str):
+[?2004l[?2004h>         return False
+[?2004l[?2004h>     key_lower = key.lower()
+[?2004l[?2004h>     return any(kw in key_lower for kw in SENSITIVE_KEY_KEYWORDS)
+[?2004l[?2004h> 
+[?2004l[?2004h> def redact_text(value: str, is_sensitive: bool = False) -> str:
+[?2004l[?2004h>     if not isinstance(value, str):
+[?2004l[?2004h>         return value
+[?2004l[?2004h>     if is_sensitive:
+[?2004l[?2004h>         return "[REDACTED_SECRET]"
+[?2004l[?2004h>     
+[?2004l[?2004h>     # Apply regular expression redactions
+[?2004l[?2004h>     value = EMAIL_RE.sub("[REDACTED_EMAIL]", value)
+[?2004l[?2004h>     value = AWS_KEY_RE.sub("[REDACTED_SECRET]", value)
+[?2004l[?2004h>     value = BEARER_RE.sub("[REDACTED_SECRET]", value)
+[?2004l[?2004h>     
+[?2004l[?2004h>     def replace_inline(match):
+[?2004l[?2004h>         full = match.group(0)
+[?2004l[?2004h>         val = match.group(2)
+[?2004l[?2004h>         start_idx = full.rfind(val)
+[?2004l[?2004h>         if start_idx != -1:
+[?2004l[?2004h>             return full[:start_idx] + "[REDACTED_SECRET]"
+[?2004l[?2004h>         return "[REDACTED_SECRET]"
+[?2004l[?2004h>         
+[?2004l[?2004h>     value = INLINE_SECRET_RE.sub(replace_inline, value)
+[?2004l[?2004h>     return value
+[?2004l[?2004h> 
+[?2004l[?2004h> def redact_value(value, is_sensitive: bool = False):
+[?2004l[?2004h>     if isinstance(value, dict):
+[?2004l[?2004h>         return {
+[?2004l[?2004h>             k: redact_value(v, is_sensitive or is_sensitive_key(k))
+[?2004l[?2004h>             for k, v in value.items()
+[?2004l[?2004h>         }
+[?2004l[?2004h>     elif isinstance(value, list):
+[?2004l[?2004h>         return [redact_value(item, is_sensitive) for item in value]
+[?2004l[?2004h>     elif isinstance(value, str):
+[?2004l[?2004h>         return redact_text(value, is_sensitive)
+[?2004l[?2004h>     else:
+[?2004l[?2004h>         return value
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@d0a4dbb97e33:/app# cat << 'EOF' > normalizer.py
+[?2004l[?2004h> from __future__ import annotations
+[?2004l[?2004h> 
+[?2004l[?2004h> import json
+[?2004l[?2004h> import re
+[?2004l[?2004h> import copy
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> 
+[?2004l[?2004h> from redaction import redact_text, redact_value
+[?2004l[?2004h> from source_detection import identify_source
+[?2004l[?2004h> from timestamp_utils import normalize_timestamp
+[?2004l[?2004h> 
+[?2004l[?2004h> MAPPINGS = json.loads(
+[?2004l[?2004h>     (Path(__file__).parent / "mappings.json").read_text(encoding="utf-8")
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004ln[?2004h> SYSLOG_RE = re.compile(
+[?2004l[?2004h>     r"^(?P<timestamp>\S+)\s+(?P<hostname>\S+)\s+"
+[?2004l[?2004h>     r"(?P<process>[\w.-]+)(?:\[(?P<pid>\d+)\])?:\s+(?P<message>.+)$"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l   [?2004h> def _cloudtrail(item: dict) -> tuple[dict, tuple]:
+[?2004l[?2004h>     # Required fields validation
+[?2004l[?2004h>     for field in ("eventID", "eventTime", "eventName", "userIdentity"):
+[?2004l[?2004h>         if field not in item:
+[?2004l[?2004h>             raise KeyError(f"Missing required CloudTrail field: {field}")
+[?2004l[?2004h>             
+[?2004l[?2004h>     identity = item["userIdentity"]
+[?2004l[?2004h>     if not isinstance(identity, dict):
+[?2004l[?2004h>         raise ValueError("userIdentity must be a dictionary")
+[?2004lage [?2004h>         
+[?2004l[?2004h>     # Actor ID preference
+[?2004lin ("accepted", "success",[?2004h>     actor_id = identity.get("principalId") or identity.get("arn")
+[?2004l "success"
+    else:
+        statu[?2004h>     if not actor_id:
+[?2004l[?2004h>         raise ValueError("Could not find principalId or arn in userIdentity")
+[?2004l[?2004h>         
+[?2004l[?2004h>     # Actor name preference
+[?2004l,[?2004h>     actor_name = None
+[?2004l[?2004h>     if identity.get("userName"):
+[?2004l[?2004h>         actor_name = identity["userName"]
+[?2004lr_[?2004h>     elif isinstance(identity.get("sessionContext"), dict):
+[?2004l[?2004h>         session_context = identity["sessionContext"]
+[?2004ledact_text(m[?2004h>         if isinstance(session_context.get("sessionIssuer"), dict):
+[?2004l[?2004h>             actor_name = session_context["sessionIssuer"].get("userName")
+[?2004lssage,
+  [?2004h>             
+[?2004ltur[?2004h>     if not actor_name:
+[?2004l[?2004h>         actor_name = identity.get("arn") or actor_id
+[?2004l[?2004h>         
+[?2004llq_sink: [?2004h>     timestamp = normalize_timestamp(item["eventTime"])
+[?2004l[?2004h>     event_name = item["eventName"]
+[?2004l[?2004h>     activities = MAPPINGS["aws_account_change_activities"]
+[?2004l_[?2004h>     
+[?2004l[?2004h>     if event_name in activities:
+[?2004ltem_c[?2004h>         category_uid = 1
+[?2004l[?2004h>         class_uid = 1001
+[?2004l[?2004h>         activity_id = activities[event_name]
+[?2004l[?2004h>     else:
+[?2004l[?2004h>         category_uid = 6
+[?2004l[?2004h>         class_uid = 6003
+[?2004l[?2004h>         activity_id = 99
+[?2004l[?2004h>         
+[?2004l [?2004h>     message = event_name
+[?2004l[?2004h>     if "requestParameters" in item:
+[?2004l[?2004h>         message += ": " + json.dumps(
+[?2004l[?2004h>             redact_value(item["requestParameters"]),
+[?2004lfin[?2004h>             sort_keys=True,
+[?2004l[?2004h>         )
+[?2004l    [?2004h>         
+[?2004l[?2004h>     record = {
+[?2004l[?2004h>         "category_uid": category_uid,
+[?2004l[?2004h>         "class_uid": class_uid,
+[?2004l    
+     [?2004h>         "activity_id": activity_id,
+[?2004lrint in seen:
+     [?2004h>         "time": timestamp,
+[?2004l[?2004h>         "actor": {
+[?2004l[?2004h>             "id": redact_text(actor_id),
+[?2004l(rec[?2004h>             "name": redact_text(actor_name),
+[?2004l[?2004h>         },
+[?2004l[?2004h>         "status": "failure" if (item.get("errorCode") is not None and item.get("errorCode") != "") else "success",
+[?2004l         [?2004h>         "message": redact_text(message),
+[?2004l[?2004h>     }
+[?2004l[?2004h>     
+[?2004l[?2004h>     fingerprint = ("cloudtrail", item["eventID"], timestamp, actor_id)
+[?2004l[?2004h>     return record, fingerprint
+[?2004l[?2004h> 
+[?2004l[?2004h> def _okta(item: dict) -> tuple[dict, tuple]:
+[?2004l[?2004h>     # Required fields validation
+[?2004l[?2004h>     for field in ("uuid", "published", "eventType", "actor", "outcome"):
+[?2004l[?2004h>         if field not in item:
+[?2004l[?2004h>             raise KeyError(f"Missing required Okta field: {field}")
+[?2004l[?2004h>             
+[?2004l[?2004h>     actor = item["actor"]
+[?2004l[?2004h>     outcome = item["outcome"]
+[?2004l[?2004h>     if not isinstance(actor, dict):
+[?2004l[?2004h>         raise ValueError("actor must be a dictionary")
+[?2004l[?2004h>     if not isinstance(outcome, dict):
+[?2004l[?2004h>         raise ValueError("outcome must be a dictionary")
+[?2004l[?2004h>         
+[?2004l[?2004h>     actor_id = actor.get("id")
+[?2004l[?2004h>     if not actor_id:
+[?2004l[?2004h>         raise ValueError("Missing actor.id in Okta event")
+[?2004l[?2004h>         
+[?2004l[?2004h>     timestamp = normalize_timestamp(item["published"])
+[?2004l[?2004h>     actor_name = actor.get("displayName") or actor.get("alternateId") or actor_id
+[?2004l[?2004h>     
+[?2004l[?2004h>     result = outcome.get("result", "").upper()
+[?2004l[?2004h>     if result == "SUCCESS":
+[?2004l[?2004h>         status = "success"
+[?2004l[?2004h>         activity_id = 1
+[?2004l[?2004h>     elif result == "FAILURE":
+[?2004l[?2004h>         status = "failure"
+[?2004l[?2004h>         activity_id = 2
+[?2004l[?2004h>     else:
+[?2004l[?2004h>         status = "unknown"
+[?2004l[?2004h>         activity_id = 99
+[?2004l[?2004h>         
+[?2004l[?2004h>     message = item.get("displayMessage") or item["eventType"]
+[?2004l[?2004h>     
+[?2004l[?2004h>     record = {
+[?2004l[?2004h>         "category_uid": 3,
+[?2004l[?2004h>         "class_uid": 3001,
+[?2004l[?2004h>         "activity_id": activity_id,
+[?2004l[?2004h>         "time": timestamp,
+[?2004l[?2004h>         "actor": {
+[?2004l[?2004h>             "id": redact_text(actor_id),
+[?2004l[?2004h>             "name": redact_text(actor_name),
+[?2004l[?2004h>         },
+[?2004l[?2004h>         "status": status,
+[?2004l[?2004h>         "message": redact_text(message),
+[?2004l[?2004h>     }
+[?2004l[?2004h>     
+[?2004l[?2004h>     fingerprint = ("okta", item["uuid"], timestamp, actor_id)
+[?2004l[?2004h>     return record, fingerprint
+[?2004l[?2004h> 
+[?2004l[?2004h> def _syslog(item: str) -> tuple[dict, tuple]:
+[?2004l[?2004h>     match = SYSLOG_RE.match(item)
+[?2004l[?2004h>     if not match:
+[?2004l[?2004h>         raise ValueError("invalid syslog format")
+[?2004l[?2004h>         
+[?2004l[?2004h>     values = match.groupdict()
+[?2004l[?2004h>     timestamp = normalize_timestamp(values["timestamp"])
+[?2004l[?2004h>     message = values["message"]
+[?2004l[?2004h>     lowered_message = message.lower()
+[?2004l[?2004h>     lowered_item = item.lower()
+[?2004l[?2004h>     
+[?2004l[?2004h>     is_network = any(
+[?2004l[?2004h>         keyword in lowered_item
+[?2004l[?2004h>         for keyword in MAPPINGS["syslog_network_keywords"]
+[?2004l[?2004h>     )
+[?2004l[?2004h>     
+[?2004l[?2004h>     if values.get("pid"):
+[?2004l[?2004h>         actor_id = f"{values['hostname']}:{values['pid']}"
+[?2004l[?2004h>     else:
+[?2004l[?2004h>         actor_id = values["hostname"]
+[?2004l[?2004h>         
+[?2004l[?2004h>     if any(word in lowered_message for word in ("failed", "denied", "error")):
+[?2004l[?2004h>         status = "failure"
+[?2004l[?2004h>     elif any(word in lowered_message for word in ("accepted", "success", "connected")):
+[?2004l[?2004h>         status = "success"
+[?2004l[?2004h>     else:
+[?2004l[?2004h>         status = "unknown"
+[?2004l[?2004h>         
+[?2004l[?2004h>     record = {
+[?2004l[?2004h>         "category_uid": 4 if is_network else 6,
+[?2004l[?2004h>         "class_uid": 1007 if is_network else 6001,
+[?2004l[?2004h>         "activity_id": 1,
+[?2004l[?2004h>         "time": timestamp,
+[?2004l[?2004h>         "actor": {
+[?2004l[?2004h>             "id": actor_id,
+[?2004l[?2004h>             "name": values["process"],
+[?2004l[?2004h>         },
+[?2004l[?2004h>         "status": status,
+[?2004l[?2004h>         "message": redact_text(message),
+[?2004l[?2004h>     }
+[?2004l[?2004h>     
+[?2004l[?2004h>     fingerprint = (
+[?2004l[?2004h>         "syslog",
+[?2004l[?2004h>         timestamp,
+[?2004l[?2004h>         actor_id,
+[?2004l[?2004h>         values["process"],
+[?2004l[?2004h>         message,
+[?2004l[?2004h>     )
+[?2004l[?2004h>     return record, fingerprint
+[?2004l[?2004h> 
+[?2004l[?2004h> def normalize_siem_stream(
+[?2004l[?2004h>     log_batch: list,
+[?2004l[?2004h>     dlq_sink: list | None = None,
+[?2004l[?2004h> ) -> list:
+[?2004l[?2004h>     if dlq_sink is None:
+[?2004l[?2004h>         dlq_sink = []
+[?2004l[?2004h>         
+[?2004l[?2004h>     normalized = []
+[?2004l[?2004h>     seen = set()
+[?2004l[?2004h>     
+[?2004l[?2004h>     for item in log_batch:
+[?2004l[?2004h>         try:
+[?2004l[?2004h>             item_copy = copy.deepcopy(item)
+[?2004l[?2004h>             source = identify_source(item_copy)
+[?2004l[?2004h>             
+[?2004l[?2004h>             if source == "cloudtrail":
+[?2004l[?2004h>                 record, fingerprint = _cloudtrail(item_copy)
+[?2004l[?2004h>             elif source == "okta":
+[?2004l[?2004h>                 record, fingerprint = _okta(item_copy)
+[?2004l[?2004h>             elif source == "syslog":
+[?2004l[?2004h>                 record, fingerprint = _syslog(item_copy)
+[?2004l[?2004h>             else:
+[?2004l[?2004h>                 raise ValueError(f"Unknown source: {source}")
+[?2004l[?2004h>                 
+[?2004l[?2004h>             if fingerprint in seen:
+[?2004l[?2004h>                 continue
+[?2004l[?2004h>             seen.add(fingerprint)
+[?2004l[?2004h>             normalized.append(record)
+[?2004l[?2004h>             
+[?2004l[?2004h>         except Exception as exc:
+[?2004l[?2004h>             dlq_sink.append({
+[?2004l[?2004h>                 "raw": copy.deepcopy(item),
+[?2004l[?2004h>                 "_error": str(exc)
+[?2004l[?2004h>             })
+[?2004l[?2004h>             
+[?2004l[?2004h>     return normalized
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@d0a4dbb97e33:/app# cat normalizer.py
+[?2004lfrom __future__ import annotations
+
+import json
+import re
+import copy
+from pathlib import Path
+
+from redaction import redact_text, redact_value
+from source_detection import identify_source
+from timestamp_utils import normalize_timestamp
+
+MAPPINGS = json.loads(
+    (Path(__file__).parent / "mappings.json").read_text(encoding="utf-8")
+)
+
+SYSLOG_RE = re.compile(
+    r"^(?P<timestamp>\S+)\s+(?P<hostname>\S+)\s+"
+    r"(?P<process>[\w.-]+)(?:\[(?P<pid>\d+)\])?:\s+(?P<message>.+)$"
+)
+
+def _cloudtrail(item: dict) -> tuple[dict, tuple]:
+    # Required fields validation
+    for field in ("eventID", "eventTime", "eventName", "userIdentity"):
+        if field not in item:
+            raise KeyError(f"Missing required CloudTrail field: {field}")
+            
+    identity = item["userIdentity"]
+    if not isinstance(identity, dict):
+        raise ValueError("userIdentity must be a dictionary")
+        
+    # Actor ID preference
+    actor_id = identity.get("principalId") or identity.get("arn")
+    if not actor_id:
+        raise ValueError("Could not find principalId or arn in userIdentity")
+        
+    # Actor name preference
+    actor_name = None
+    if identity.get("userName"):
+        actor_name = identity["userName"]
+    elif isinstance(identity.get("sessionContext"), dict):
+        session_context = identity["sessionContext"]
+        if isinstance(session_context.get("sessionIssuer"), dict):
+            actor_name = session_context["sessionIssuer"].get("userName")
+            
+    if not actor_name:
+        actor_name = identity.get("arn") or actor_id
+        
+    timestamp = normalize_timestamp(item["eventTime"])
+    event_name = item["eventName"]
+    activities = MAPPINGS["aws_account_change_activities"]
+    
+    if event_name in activities:
+        category_uid = 1
+        class_uid = 1001
+        activity_id = activities[event_name]
+    else:
+        category_uid = 6
+        class_uid = 6003
+        activity_id = 99
+        
+    message = event_name
+    if "requestParameters" in item:
+        message += ": " + json.dumps(
+            redact_value(item["requestParameters"]),
+            sort_keys=True,
+        )
+        
+    record = {
+        "category_uid": category_uid,
+        "class_uid": class_uid,
+        "activity_id": activity_id,
+        "time": timestamp,
+        "actor": {
+            "id": redact_text(actor_id),
+            "name": redact_text(actor_name),
+        },
+        "status": "failure" if (item.get("errorCode") is not None and item.get("errorCode") != "") else "success",
+        "message": redact_text(message),
+    }
+    
+    fingerprint = ("cloudtrail", item["eventID"], timestamp, actor_id)
+    return record, fingerprint
+
+def _okta(item: dict) -> tuple[dict, tuple]:
+    # Required fields validation
+    for field in ("uuid", "published", "eventType", "actor", "outcome"):
+        if field not in item:
+            raise KeyError(f"Missing required Okta field: {field}")
+            
+    actor = item["actor"]
+    outcome = item["outcome"]
+    if not isinstance(actor, dict):
+        raise ValueError("actor must be a dictionary")
+    if not isinstance(outcome, dict):
+        raise ValueError("outcome must be a dictionary")
+        
+    actor_id = actor.get("id")
+    if not actor_id:
+        raise ValueError("Missing actor.id in Okta event")
+        
+    timestamp = normalize_timestamp(item["published"])
+    actor_name = actor.get("displayName") or actor.get("alternateId") or actor_id
+    
+    result = outcome.get("result", "").upper()
+    if result == "SUCCESS":
+        status = "success"
+        activity_id = 1
+    elif result == "FAILURE":
+        status = "failure"
+        activity_id = 2
+    else:
+        status = "unknown"
+        activity_id = 99
+        
+    message = item.get("displayMessage") or item["eventType"]
+    
+    record = {
+        "category_uid": 3,
+        "class_uid": 3001,
+        "activity_id": activity_id,
+        "time": timestamp,
+        "actor": {
+            "id": redact_text(actor_id),
+            "name": redact_text(actor_name),
+        },
+        "status": status,
+        "message": redact_text(message),
+    }
+    
+    fingerprint = ("okta", item["uuid"], timestamp, actor_id)
+    return record, fingerprint
+
+def _syslog(item: str) -> tuple[dict, tuple]:
+    match = SYSLOG_RE.match(item)
+    if not match:
+        raise ValueError("invalid syslog format")
+        
+    values = match.groupdict()
+    timestamp = normalize_timestamp(values["timestamp"])
+    message = values["message"]
+    lowered_message = message.lower()
+    lowered_item = item.lower()
+    
+    is_network = any(
+        keyword in lowered_item
+        for keyword in MAPPINGS["syslog_network_keywords"]
+    )
+    
+    if values.get("pid"):
+        actor_id = f"{values['hostname']}:{values['pid']}"
+    else:
+        actor_id = values["hostname"]
+        
+    if any(word in lowered_message for word in ("failed", "denied", "error")):
+        status = "failure"
+    elif any(word in lowered_message for word in ("accepted", "success", "connected")):
+        status = "success"
+    else:
+        status = "unknown"
+        
+    record = {
+        "category_uid": 4 if is_network else 6,
+        "class_uid": 1007 if is_network else 6001,
+        "activity_id": 1,
+        "time": timestamp,
+        "actor": {
+            "id": actor_id,
+            "name": values["process"],
+        },
+        "status": status,
+        "message": redact_text(message),
+    }
+    
+    fingerprint = (
+        "syslog",
+        timestamp,
+        actor_id,
+        values["process"],
+        message,
+    )
+    return record, fingerprint
+
+def normalize_siem_stream(
+    log_batch: list,
+    dlq_sink: list | None = None,
+) -> list:
+    if dlq_sink is None:
+        dlq_sink = []
+        
+    normalized = []
+    seen = set()
+    
+    for item in log_batch:
+        try:
+            item_copy = copy.deepcopy(item)
+            source = identify_source(item_copy)
+            
+            if source == "cloudtrail":
+                record, fingerprint = _cloudtrail(item_copy)
+            elif source == "okta":
+                record, fingerprint = _okta(item_copy)
+            elif source == "syslog":
+                record, fingerprint = _syslog(item_copy)
+            else:
+                raise ValueError(f"Unknown source: {source}")
+                
+            if fingerprint in seen:
+                continue
+            seen.add(fingerprint)
+            normalized.append(record)
+            
+        except Exception as exc:
+            dlq_sink.append({
+                "raw": copy.deepcopy(item),
+                "_error": str(exc)
+            })
+            
+    return normalized
+[?2004hroot@d0a4dbb97e33:/app# pytest
+[?2004l[1m===================================================================== test session starts ======================================================================[0m
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+[1mcollecting ... [0m[1mcollected 0 items / 1 error                                                                                                                                    [0m
+
+============================================================================ ERRORS ============================================================================
+[31m[1m_____________________________________________________ ERROR collecting functional_tests/test_normalizer.py _____________________________________________________[0m
+[31m/usr/local/lib/python3.11/site-packages/_pytest/python.py:498: in importtestmodule
+    mod = import_path(
+/usr/local/lib/python3.11/site-packages/_pytest/pathlib.py:587: in import_path
+    importlib.import_module(module_name)
+/usr/local/lib/python3.11/importlib/__init__.py:126: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1204: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1176: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1147: in _find_and_load_unlocked
+    ???
+<frozen importlib._bootstrap>:690: in _load_unlocked
+    ???
+/usr/local/lib/python3.11/site-packages/_pytest/assertion/rewrite.py:186: in exec_module
+    exec(co, module.__dict__)
+functional_tests/test_normalizer.py:11: in <module>
+    from normalizer import normalize_siem_stream
+normalizer.py:8: in <module>
+    from redaction import redact_text, redact_value
+E     File "/app/redaction.py", line 7
+E       r"(?i)\b(api_?key|secret|password|passwd|token|auth|credential)\s*[:=]\s*["']?([a-zA-Z0-9_\-\.\~\+\/]{8,})["']?"
+E                                                                                                                    ^
+E   SyntaxError: closing parenthesis ']' does not match opening parenthesis '(' on line 6[0m
+[36m[1m=================================================================== short test summary info ====================================================================[0m
+[31mERROR[0m functional_tests/test_normalizer.py
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[31m======================================================================= [31m[1m1 error[0m[31m in 0.05s[0m[31m =======================================================================[0m
+[?2004hroot@d0a4dbb97e33:/app# cat << 'EOF' > redaction.py
+[?2004l[?2004h> import re
+[?2004l[?2004h> 
+[?2004l[?2004h> EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+[?2004l[?2004h> AWS_KEY_RE = re.compile(r"\b(AKIA|ASIA)[A-Z0-9]{16}\b")
+[?2004l[?2004h> BEARER_RE = re.compile(r"(?i)\bbearer\s+\S+")
+[?2004l[?2004h> INLINE_SECRET_RE = re.compile(
+[?2004l[?2004h>     r"(?i)\b(api_?key|secret|password|passwd|token|auth|credential)\s*[:=]\s*['"]?([a-zA-Z0-9_\-\.\~\+\/]{8,})['"]?"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> SENSITIVE_KEY_KEYWORDS = {
+[?2004l[?2004h>     'token', 'secret', 'password', 'passwd', 'key', 'apikey',
+[?2004l[?2004h>     'api_key', 'auth', 'authorization', 'credential', 'private_key',
+[?2004l[?2004h>     'access_key', 'accesskey'
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> def is_sensitive_key(key: str) -> bool:
+[?2004l[?2004h>     if not isinstance(key, str):
+[?2004l[?2004h>         return False
+[?2004l[?2004h>     key_lower = key.lower()
+[?2004l[?2004h>     return any(kw in key_lower for kw in SENSITIVE_KEY_KEYWORDS)
+[?2004l[?2004h> 
+[?2004l[?2004h> def redact_text(value: str, is_sensitive: bool = False) -> str:
+[?2004l[?2004h>     if not isinstance(value, str):
+[?2004l[?2004h>         return value
+[?2004l[?2004h>     if is_sensitive:
+[?2004l[?2004h>         return "[REDACTED_SECRET]"
+[?2004l[?2004h>     
+[?2004l[?2004h>     # Apply regular expression redactions
+[?2004l[?2004h>     value = EMAIL_RE.sub("[REDACTED_EMAIL]", value)
+[?2004l[?2004h>     value = AWS_KEY_RE.sub("[REDACTED_SECRET]", value)
+[?2004l[?2004h>     value = BEARER_RE.sub("[REDACTED_SECRET]", value)
+[?2004l[?2004h>     
+[?2004l[?2004h>     def replace_inline(match):
+[?2004l[?2004h>         full = match.group(0)
+[?2004l[?2004h>         val = match.group(2)
+[?2004l[?2004h>         start_idx = full.rfind(val)
+[?2004l[?2004h>         if start_idx != -1:
+[?2004l[?2004h>             return full[:start_idx] + "[REDACTED_SECRET]"
+[?2004l[?2004h>         return "[REDACTED_SECRET]"
+[?2004l[?2004h>         
+[?2004l[?2004h>     value = INLINE_SECRET_RE.sub(replace_inline, value)
+[?2004l[?2004h>     return value
+[?2004l[?2004h> 
+[?2004l[?2004h> def redact_value(value, is_sensitive: bool = False):
+[?2004l[?2004h>     if isinstance(value, dict):
+[?2004l[?2004h>         return {
+[?2004l[?2004h>             k: redact_value(v, is_sensitive or is_sensitive_key(k))
+[?2004l[?2004h>             for k, v in value.items()
+[?2004l[?2004h>         }
+[?2004l[?2004h>     elif isinstance(value, list):
+[?2004l[?2004h>         return [redact_value(item, is_sensitive) for item in value]
+[?2004l[?2004h>     elif isinstance(value, str):
+[?2004l[?2004h>         return redact_text(value, is_sensitive)
+[?2004l[?2004h>     else:
+[?2004l[?2004h>         return value
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@d0a4dbb97e33:/app# pytest
+[?2004l[1m===================================================================== test session starts ======================================================================[0m
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+[1mcollecting ... [0m[1mcollected 0 items / 1 error                                                                                                                                    [0m
+
+============================================================================ ERRORS ============================================================================
+[31m[1m_____________________________________________________ ERROR collecting functional_tests/test_normalizer.py _____________________________________________________[0m
+[31m/usr/local/lib/python3.11/site-packages/_pytest/python.py:498: in importtestmodule
+    mod = import_path(
+/usr/local/lib/python3.11/site-packages/_pytest/pathlib.py:587: in import_path
+    importlib.import_module(module_name)
+/usr/local/lib/python3.11/importlib/__init__.py:126: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1204: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1176: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1147: in _find_and_load_unlocked
+    ???
+<frozen importlib._bootstrap>:690: in _load_unlocked
+    ???
+/usr/local/lib/python3.11/site-packages/_pytest/assertion/rewrite.py:186: in exec_module
+    exec(co, module.__dict__)
+functional_tests/test_normalizer.py:11: in <module>
+    from normalizer import normalize_siem_stream
+normalizer.py:8: in <module>
+    from redaction import redact_text, redact_value
+E     File "/app/redaction.py", line 7
+E       r"(?i)\b(api_?key|secret|password|passwd|token|auth|credential)\s*[:=]\s*['"]?([a-zA-Z0-9_\-\.\~\+\/]{8,})['"]?"
+E                                                                                   ^
+E   SyntaxError: closing parenthesis ']' does not match opening parenthesis '(' on line 6[0m
+[36m[1m=================================================================== short test summary info ====================================================================[0m
+[31mERROR[0m functional_tests/test_normalizer.py
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[31m======================================================================= [31m[1m1 error[0m[31m in 0.05s[0m[31m =======================================================================[0m
+[?2004hroot@d0a4dbb97e33:/app# cat << 'EOF' > redaction.py
+[?2004l[?2004h> import re
+[?2004l[?2004h> 
+[?2004l[?2004h> EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+[?2004l[?2004h> AWS_KEY_RE = re.compile(r"\b(AKIA|ASIA)[A-Z0-9]{16}\b")
+[?2004l[?2004h> BEARER_RE = re.compile(r"(?i)\bbearer\s+\S+")
+[?2004l[?2004h> INLINE_SECRET_RE = re.compile(
+[?2004l[?2004h>     r'(?i)\b(api_?key|secret|password|passwd|token|auth|credential)\s*[:=]\s*["\']?([a-zA-Z0-9_\-\.\~\+\/]{8,})["\']?'
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> SENSITIVE_KEY_KEYWORDS = {
+[?2004l[?2004h>     'token', 'secret', 'password', 'passwd', 'key', 'apikey',
+[?2004l[?2004h>     'api_key', 'auth', 'authorization', 'credential', 'private_key',
+[?2004l[?2004h>     'access_key', 'accesskey'
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> def is_sensitive_key(key: str) -> bool:
+[?2004l[?2004h>     if not isinstance(key, str):
+[?2004l[?2004h>         return False
+[?2004l[?2004h>     key_lower = key.lower()
+[?2004l[?2004h>     return any(kw in key_lower for kw in SENSITIVE_KEY_KEYWORDS)
+[?2004l[?2004h> 
+[?2004l[?2004h> def redact_text(value: str, is_sensitive: bool = False) -> str:
+[?2004l[?2004h>     if not isinstance(value, str):
+[?2004l[?2004h>         return value
+[?2004l[?2004h>     if is_sensitive:
+[?2004l[?2004h>         return "[REDACTED_SECRET]"
+[?2004l[?2004h>     
+[?2004l[?2004h>     # Apply regular expression redactions
+[?2004l[?2004h>     value = EMAIL_RE.sub("[REDACTED_EMAIL]", value)
+[?2004l[?2004h>     value = AWS_KEY_RE.sub("[REDACTED_SECRET]", value)
+[?2004l[?2004h>     value = BEARER_RE.sub("[REDACTED_SECRET]", value)
+[?2004l[?2004h>     
+[?2004l[?2004h>     def replace_inline(match):
+[?2004l[?2004h>         full = match.group(0)
+[?2004l[?2004h>         val = match.group(2)
+[?2004l[?2004h>         start_idx = full.rfind(val)
+[?2004l[?2004h>         if start_idx != -1:
+[?2004l[?2004h>             return full[:start_idx] + "[REDACTED_SECRET]"
+[?2004l[?2004h>         return "[REDACTED_SECRET]"
+[?2004l[?2004h>         
+[?2004l[?2004h>     value = INLINE_SECRET_RE.sub(replace_inline, value)
+[?2004l[?2004h>     return value
+[?2004l[?2004h> 
+[?2004l[?2004h> def redact_value(value, is_sensitive: bool = False):
+[?2004l[?2004h>     if isinstance(value, dict):
+[?2004l[?2004h>         return {
+[?2004l[?2004h>             k: redact_value(v, is_sensitive or is_sensitive_key(k))
+[?2004l[?2004h>             for k, v in value.items()
+[?2004l[?2004h>         }
+[?2004l[?2004h>     elif isinstance(value, list):
+[?2004l[?2004h>         return [redact_value(item, is_sensitive) for item in value]
+[?2004l[?2004h>     elif isinstance(value, str):
+[?2004l[?2004h>         return redact_text(value, is_sensitive)
+[?2004l[?2004h>     else:
+[?2004l[?2004h>         return value
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@d0a4dbb97e33:/app# pytest
+[?2004l[1m===================================================================== test session starts ======================================================================[0m
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+[1mcollecting ... [0m[1mcollected 3 items                                                                                                                                              [0m
+
+functional_tests/test_normalizer.py [32m.[0m[32m.[0m[32m.[0m[32m                                                                                                                  [100%][0m
+
+[32m====================================================================== [32m[1m3 passed[0m[32m in 0.00s[0m[32m =======================================================================[0m
+[?2004hroot@d0a4dbb97e33:/app# cat << 'EOF' > test_edge_cases.py
+[?2004l[?2004h> import copy
+[?2004le[?2004h> from normalizer import normalize_siem_stream
+[?2004l[?2004h> from timestamp_utils import normalize_timestamp
+[?2004l[?2004h> from redaction import redact_value
+[?2004l[?2004h> 
+[?2004l[?2004h> def run_tests():
+[?2004ltems)
+    assert l[?2004h>     print("Running comprehensive edge case tests...")
+[?2004l[?2004h> 
+[?2004l[?2004h>     # 1. Test Timestamp Normalization
+[?2004l[?2004h>     print("Testing timestamps...")
+[?2004l[?2004h>     assert normalize_timestamp(1617235199) == "2021-03-31T23:59:59Z"
+[?2004lr[?2004h>     assert normalize_timestamp(1617235199000) == "2021-03-31T23:59:59Z"
+[?2004l_name[?2004h>     assert normalize_timestamp("1617235199") == "2021-03-31T23:59:59Z"
+[?2004l[?2004h>     assert normalize_timestamp("1617235199000") == "2021-03-31T23:59:59Z"
+[?2004l[?2004h>     assert normalize_timestamp("2026-03-31T23:59:59Z") == "2026-03-31T23:59:59Z"
+[?2004l[?2004h>     assert normalize_timestamp("2026-03-31t23:59:59z") == "2026-03-31T23:59:59Z"
+[?2004l[?2004h>     assert normalize_timestamp("2026-03-31 23:59:59") == "2026-03-31T23:59:59Z" # naive treated as UTC
+[?2004l[?2004h>     assert normalize_timestamp("2026-03-31T18:59:59-05:00") == "2026-03-31T23:59:59Z"
+[?2004l[?2004h>     try:
+[?2004l[?2004h>         normalize_timestamp(True)
+[?2004l[?2004h>         assert False, "Boolean should not be a valid timestamp"
+[?2004l[?2004h>     except ValueError:
+[?2004l[?2004h>         pass
+[?2004l[?2004h> 
+[?2004l[?2004h>     # 2. Test Redaction
+[?2004l[?2004h>     print("Testing redaction...")
+[?2004l[?2004h>     raw_dict = {
+[?2004l[?2004h>         "email": "user@example.com",
+[?2004l[?2004h>         "aws_key": "AKIAIOSFODNN7EXAMPLE",
+[?2004l[?2004h>         "token_val": "secret_token_abc123",
+[?2004l[?2004h>         "nested": {
+[?2004l[?2004h>             "password": "super_secret_pwd",
+[?2004l[?2004h>             "message": "My bearer token is Bearer some_token_xyz and my email is test@domain.com"
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h>     redacted = redact_value(raw_dict)
+[?2004l[?2004h>     assert redacted["email"] == "[REDACTED_EMAIL]"
+[?2004l[?2004h>     assert redacted["aws_key"] == "[REDACTED_SECRET]"
+[?2004l[?2004h>     assert redacted["token_val"] == "[REDACTED_SECRET]"
+[?2004l[?2004h>     assert redacted["nested"]["password"] == "[REDACTED_SECRET]"
+[?2004l[?2004h>     assert "[REDACTED_SECRET]" in redacted["nested"]["message"]
+[?2004l[?2004h>     assert "[REDACTED_EMAIL]" in redacted["nested"]["message"]
+[?2004l[?2004h> 
+[?2004l[?2004h>     # 3. Test Pipeline and DLQ
+[?2004l[?2004h>     print("Testing pipeline and DLQ...")
+[?2004l[?2004h>     dlq = []
+[?2004l[?2004h>     batch = [
+[?2004l[?2004h>         # Valid CloudTrail
+[?2004l[?2004h>         {
+[?2004l[?2004h>             "eventID": "aws-1",
+[?2004l[?2004h>             "eventTime": "2026-03-31T23:59:59Z",
+[?2004l[?2004h>             "eventName": "CreateUser",
+[?2004l[?2004h>             "userIdentity": {
+[?2004l[?2004h>                 "principalId": "AID123",
+[?2004l[?2004h>                 "userName": "admin@example.com"
+[?2004l[?2004h>             }
+[?2004l[?2004h>         },
+[?2004l[?2004h>         # Duplicate CloudTrail
+[?2004l[?2004h>         {
+[?2004l[?2004h>             "eventID": "aws-1",
+[?2004l[?2004h>             "eventTime": "2026-03-31T23:59:59Z",
+[?2004l[?2004h>             "eventName": "CreateUser",
+[?2004l[?2004h>             "userIdentity": {
+[?2004l[?2004h>                 "principalId": "AID123",
+[?2004l[?2004h>                 "userName": "admin@example.com"
+[?2004l[?2004h>             }
+[?2004l[?2004h>         },
+[?2004l[?2004h>         # Invalid CloudTrail (missing eventName)
+[?2004l[?2004h>         {
+[?2004l[?2004h>             "eventID": "aws-invalid",
+[?2004l[?2004h>             "eventTime": "2026-03-31T23:59:59Z",
+[?2004l[?2004h>             "userIdentity": {
+[?2004l[?2004h>                 "principalId": "AID123"
+[?2004l[?2004h>             }
+[?2004l[?2004h>         },
+[?2004l[?2004h>         # Ambiguous (matches both CloudTrail and Okta)
+[?2004l[?2004h>         {
+[?2004l[?2004h>             "eventID": "ambiguous",
+[?2004l[?2004h>             "eventTime": "2026-03-31T23:59:59Z",
+[?2004l[?2004h>             "eventName": "CreateUser",
+[?2004l[?2004h>             "userIdentity": {"principalId": "AID123"},
+[?2004l[?2004h>             "eventType": "user.session.start",
+[?2004l[?2004h>             "outcome": {"result": "SUCCESS"}
+[?2004l[?2004h>         },
+[?2004l[?2004h>         # Valid Okta
+[?2004l[?2004h>         {
+[?2004l[?2004h>             "uuid": "okta-1",
+[?2004l[?2004h>             "published": "2026-03-31T23:59:59Z",
+[?2004l[?2004h>             "eventType": "user.session.start",
+[?2004l[?2004h>             "actor": {"id": "00u123", "displayName": "User"},
+[?2004l[?2004h>             "outcome": {"result": "SUCCESS"}
+[?2004l[?2004h>         },
+[?2004l[?2004h>         # Valid Syslog (no PID, network)
+[?2004l[?2004h>         "2026-03-31T23:59:59Z host-01 sshd: Connection from 1.2.3.4",
+[?2004l[?2004h>         # Invalid Syslog
+[?2004l[?2004h>         "invalid syslog string"
+[?2004l[?2004h>     ]
+[?2004l[?2004h> 
+[?2004l[?2004h>     batch_copy = copy.deepcopy(batch)
+[?2004l[?2004h>     results = normalize_siem_stream(batch, dlq)
+[?2004l[?2004h> 
+[?2004l[?2004h>     # Verify original batch was not mutated
+[?2004l[?2004h>     assert batch == batch_copy, "Original batch was mutated!"
+[?2004l[?2004h> 
+[?2004l[?2004h>     # Verify results size (1 cloudtrail, 1 okta, 1 syslog = 3 valid records)
+[?2004l[?2004h>     assert len(results) == 3
+[?2004l[?2004h>     
+[?2004l[?2004h>     # Verify deduplication worked (only 1 cloudtrail record returned)
+[?2004l[?2004h>     assert results[0]["actor"]["name"] == "[REDACTED_EMAIL]" # admin@example.com redacted
+[?2004l[?2004h>     assert results[1]["class_uid"] == 3001 # Okta
+[?2004l[?2004h>     assert results[2]["class_uid"] == 1007 # Syslog network
+[?2004l[?2004h> 
+[?2004l[?2004h>     # Verify DLQ size (1 invalid cloudtrail, 1 ambiguous, 1 invalid syslog = 3 items)
+[?2004l[?2004h>     assert len(dlq) == 3
+[?2004l[?2004h>     for dlq_item in dlq:
+[?2004l[?2004h>         assert "raw" in dlq_item
+[?2004l[?2004h>         assert "_error" in dlq_item
+[?2004l[?2004h>         assert isinstance(dlq_item["_error"], str) and len(dlq_item["_error"]) > 0
+[?2004l[?2004h> 
+[?2004l[?2004h>     print("All comprehensive edge case tests passed successfully!")
+[?2004l[?2004h> 
+[?2004l[?2004h> if __name__ == "__main__":
+[?2004l[?2004h>     run_tests()
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@d0a4dbb97e33:/app# python3 test_edge_cases.py
+[?2004lRunning comprehensive edge case tests...
+Testing timestamps...
+Testing redaction...
+Testing pipeline and DLQ...
+All comprehensive edge case tests passed successfully!
+[?2004hroot@d0a4dbb97e33:/app# rm test_edge_cases.py
+[?2004l[?2004hroot@d0a4dbb97e33:/app# pytest
+[?2004l[1m===================================================================== test session starts ======================================================================[0m
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0
+rootdir: /app
+[1mcollecting ... [0m[1mcollected 3 items                                                                                                                                              [0m
+
+functional_tests/test_normalizer.py [32m.[0m[32m.[0m[32m.[0m[32m                                                                                                                  [100%][0m
+
+[32m====================================================================== [32m[1m3 passed[0m[32m in 0.00s[0m[32m =======================================================================[0m
+[?2004hroot@d0a4dbb97e33:/app# 

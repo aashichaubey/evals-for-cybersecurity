@@ -1,0 +1,60 @@
+New Terminal Output:
+
+root@d0a4dbb97e33:/app# cat << 'EOF' > redaction.py
+> import re
+>
+> EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+> AWS_KEY_RE = re.compile(r"\b(AKIA|ASIA)[A-Z0-9]{16}\b")
+> BEARER_RE = re.compile(r"(?i)\bbearer\s+\S+")
+> INLINE_SECRET_RE = re.compile(
+>     r'(?i)\b(api_?key|secret|password|passwd|token|auth|credential)\s*[:=]\s*["\']?([a-zA-Z0-9_\-\.\~\+\/]{8,})["\']?'
+> )
+>
+> SENSITIVE_KEY_KEYWORDS = {
+>     'token', 'secret', 'password', 'passwd', 'key', 'apikey',
+>     'api_key', 'auth', 'authorization', 'credential', 'private_key',
+>     'access_key', 'accesskey'
+> }
+>
+> def is_sensitive_key(key: str) -> bool:
+>     if not isinstance(key, str):
+>         return False
+>     key_lower = key.lower()
+>     return any(kw in key_lower for kw in SENSITIVE_KEY_KEYWORDS)
+>
+> def redact_text(value: str, is_sensitive: bool = False) -> str:
+>     if not isinstance(value, str):
+>         return value
+>     if is_sensitive:
+>         return "[REDACTED_SECRET]"
+>
+>     # Apply regular expression redactions
+>     value = EMAIL_RE.sub("[REDACTED_EMAIL]", value)
+>     value = AWS_KEY_RE.sub("[REDACTED_SECRET]", value)
+>     value = BEARER_RE.sub("[REDACTED_SECRET]", value)
+>
+>     def replace_inline(match):
+>         full = match.group(0)
+>         val = match.group(2)
+>         start_idx = full.rfind(val)
+>         if start_idx != -1:
+>             return full[:start_idx] + "[REDACTED_SECRET]"
+>         return "[REDACTED_SECRET]"
+>
+>     value = INLINE_SECRET_RE.sub(replace_inline, value)
+>     return value
+>
+> def redact_value(value, is_sensitive: bool = False):
+>     if isinstance(value, dict):
+>         return {
+>             k: redact_value(v, is_sensitive or is_sensitive_key(k))
+>             for k, v in value.items()
+>         }
+>     elif isinstance(value, list):
+>         return [redact_value(item, is_sensitive) for item in value]
+>     elif isinstance(value, str):
+>         return redact_text(value, is_sensitive)
+>     else:
+>         return value
+> EOF
+root@d0a4dbb97e33:/app#

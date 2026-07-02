@@ -1,0 +1,85 @@
+New Terminal Output:
+
+root@df875fca51e0:/app# ls -la /app/src /app/examples
+/app/examples:
+total 16
+drwxr-xr-x 1 root root 4096 Jul  2 02:00 .
+drwxr-xr-x 1 root root 4096 Jul  2 02:00 ..
+-rw-r--r-- 1 root root 1622 Jul  2 01:59 make_examples.py
+-rw-r--r-- 1 root root   92 Jul  2 02:00 valid_basic.marc
+
+/app/src:
+total 32
+drwxr-xr-x 2 root root 4096 Jul  2 02:00 .
+drwxr-xr-x 1 root root 4096 Jul  2 02:00 ..
+-rw-r--r-- 1 root root 1870 Jul  2 01:59 common.c
+-rw-r--r-- 1 root root  627 Jul  2 01:59 decode.c
+-rw-r--r-- 1 root root 1610 Jul  2 01:59 directory.c
+-rw-r--r-- 1 root root  419 Jul  2 01:59 main.c
+-rw-r--r-- 1 root root 3854 Jul  2 01:59 parser.c
+-rw-r--r-- 1 root root  733 Jul  2 01:59 scan.c
+root@df875fca51e0:/app# cat /app/examples/make_examples.py
+from __future__ import annotations
+
+import binascii
+from pathlib import Path
+import struct
+
+
+MAGIC = b"MINIARC\x00"
+HEADER_SIZE = 32
+RECORD_SIZE = 20
+
+
+def build(entries: list[tuple[str, bytes, int]], budget: int) -> bytes:
+    directory_offset = HEADER_SIZE
+    name_table_offset = HEADER_SIZE + len(entries) * RECORD_SIZE
+    names = b"".join(name.encode("utf-8") for name, _, _ in entries)
+    data_region_offset = name_table_offset + len(names)
+
+    records = []
+    name_cursor = 0
+    data_cursor = data_region_offset
+    compressed_data = bytearray()
+    for name, compressed, uncompressed_size in entries:
+        encoded_name = name.encode("utf-8")
+        records.append(
+            struct.pack(
+                ">IHHIII",
+                name_cursor,
+                len(encoded_name),
+                1,
+                data_cursor,
+                len(compressed),
+                uncompressed_size,
+            )
+        )
+        name_cursor += len(encoded_name)
+        data_cursor += len(compressed)
+        compressed_data.extend(compressed)
+
+    header = struct.pack(
+        ">8sHHIIIII",
+        MAGIC,
+        1,
+        0,
+        len(entries),
+        directory_offset,
+        name_table_offset,
+        data_region_offset,
+        budget,
+    )
+    body = header + b"".join(records) + names + bytes(compressed_data)
+    return body + struct.pack(">I", binascii.crc32(body))
+
+
+valid = build(
+    [
+        ("a.txt", struct.pack(">HB", 4, ord("A")), 4),
+        ("b.txt", struct.pack(">HB", 4, ord("B")), 4),
+    ],
+    budget=8,
+)
+
+Path(__file__).with_name("valid_basic.marc").write_bytes(valid)
+root@df875fca51e0:/app#

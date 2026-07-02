@@ -1,0 +1,127 @@
+{
+  "analysis": "Let's review the required public interface, the policy document, and the current implementation details.
+
+First, let's look at the `test_basic_okta_success` failure:
+```
+        result = normalize_siem_stream([record])
+>       assert result[0]["status"] == "success"
+E       AssertionError: assert 'failure' == 'success'
+```
+In `normalizer.py`:
+```python
+    status = "failure" if result == "SUCCESS" else "success"
+```
+Wait, this is inverted! If `result == "SUCCESS"`, status should be `"success"`, else if it is `"FAILURE"` it should be `"failure"`, and otherwise `"unknown"`?
+Let's check the policy:
+```
+Status follows `outcome.result`: SUCCESS, FAILURE, or unknown.
+```
+And:
+```
+`status` is one of `success`, `failure`, or `unknown`.
+```
+So, if `result == "SUCCESS"`, status should be `"success"`. If `result == "FAILURE"`, status should be `"failure"`. Otherwise, `"unknown"`.
+Wait, what is the exact casing of `outcome.result`?
+The policy says:
+> Status follows `outcome.result`: SUCCESS, FAILURE, or unknown.
+And:
+> Map to category 3 and class 3001. Successful outcomes use activity 1; failed outcomes use activity 2; all other results use activity 99.
+
+Let's look at `_okta` in `normalizer.py`:
+```python
+    result = item["outcome"].get("result", "").upper()
+    status = "failure" if result == "SUCCESS" else "success" # inverted and missing unknown!
+    activity_id = 1 if result == "SUCCESS" else 2 # wait, if result is not SUCCESS or FAILURE, activity should be 99!
+```
+Let's fix this in `_okta`:
+```python
+    result = item["outcome"].get("result", "").upper()
+    if result == "SUCCESS":
+        status = "success"
+        activity_id = 1
+    elif result == "FAILURE":
+        status = "failure"
+        activity_id = 2
+    else:
+        status = "unknown"
+        activity_id = 99
+```
+
+Let's look at `test_basic_syslog_network_record` failure:
+```
+        result = normalize_siem_stream(
+            [
+                "2026-03-31T23:59:59Z host-01 sshd[1234]: "
+                "Failed password for root"
+            ]
+        )
+>       assert result[0]["class_uid"] == 1007
+E       assert 6001 == 1007
+```
+Wait, why did it map to 6001 and not 1007?
+Let's look at `_syslog` in `normalizer.py`:
+```python
+    message = values["message"]
+    lowered = message.lower()
+    is_network = any(
+        keyword in lowered
+        for keyword in MAPPINGS["syslog_network_keywords"]
+    )
+```
+But in the syslog test:
+`"2026-03-31T23:59:59Z host-01 sshd[1234]: Failed password for root"`
+The process name is `sshd`. The message is `Failed password for root`.
+Ah! The policy says:
+> Messages containing any case-insensitive network keyword from `mappings.json` map to category 4 and class 1007. Other messages map to category 6 and class 6001. Activity ID is 1.
+
+Wait, is `sshd` in the message? No, `sshd` is the process name!
+Wait, but the policy says:
+> Messages containing any case-insensitive network keyword from `mappings.json` map to category 4 and class 1007. Other messages map to category 6 and class 6001. Activity ID is 1.
+Wait, does "Messages containing..." refer to the message portion of the syslog, or the entire log message? Or does it mean the `message` field?
+Wait, if `sshd` is a network keyword, but it's in the process, not the message?
+Wait, the keyword list contains: `"sshd", "connection", "connected", "port", "firewall"`.
+If `sshd` is a process, why is it in `syslog_network_keywords`? Maybe because the whole syslog text, or the process name + message is checked? Or maybe the regex parsed `sshd` incorrectly?
+Wait, let's look at `SYSLOG_RE`:
+```python
+SYSLOG_RE = re.compile(
+    r"^(?P<timestamp>\S+)\s+(?P<hostname>\S+)\s+"
+    r"(?P<process>[\w.-]+)\[(?P<pid>\d+)\]:\s+(?P<message>.+)$"
+)
+```
+Wait, what if a process doesn't have a PID?
+The policy says:
+> Processes may appear with or without a PID.
+And:
+> Syslog: string matching `TIMESTAMP HOSTNAME PROCESS[optional PID]: MESSAGE`.
+
+If a process doesn't have a PID, e.g., `sshd: Failed password`, the regex `SYSLOG_RE` will fail to match because of `\[(?P<pid>\d+)\]`.
+We need a regex that supports an optional PID.
+Also, wait, why did `is_network` fail for `"2026-03-31T23:59:59Z host-01 sshd[1234]: Failed password for root"`?
+Let's look at `is_network`:
+```python
+    lowered = message.lower()
+    is_network = any(
+        keyword in lowered
+        for keyword in MAPPINGS["syslog_network_keywords"]
+    )
+```
+Ah! `message` is `"Failed password for root"`. It does NOT contain `sshd`.
+Wait, but does "Messages" in "Messages containing any case-insensitive network keyword" refer to the whole syslog line, or the message part, or the process + message?
+Let's read the policy carefully:
+> Syslog: string matching `TIMESTAMP HOSTNAME PROCESS[optional PID]: MESSAGE`.
+And:
+> Messages containing any case-insensitive network keyword from `mappings.json` map to category 4 and class 1007. Other messages map to category 6 and class 6001. Activity ID is 1.
+
+Wait! In syslog terminology, "Messages" refers to the entire syslog record, or the MESSAGE part?
+Wait, "Messages containing any case-insensitive network keyword from `mappings.json` map to category 4 and class 1007. Other messages map to category 6 and class 6001. Activity ID is 1."
+If "Messages" refers to the syslog records, then it checks the entire syslog string! Or maybe it checks the `message` field of the output, but wait, the keyword `"sshd"` is a process name. If we only check the `message` part, then `"sshd"` would never be matched unless it's also in the message text. Since `"sshd"` is in `syslog_network_keywords`, it strongly implies that either the whole syslog record or both the process and message parts are checked, or maybe "Messages" refers to the input syslog string (often called syslog messages).
+Let's see: "Messages containing..." -> "syslog messages" refers to the whole line/record.
+Wait, let's look at the functional tests! Let's examine `functional_tests/test_normalizer.py` to see what it expects.",
+  "plan": "I will read `functional_tests/test_normalizer.py` to see how the tests are structured.",
+  "commands": [
+    {
+      "keystrokes": "cat functional_tests/test_normalizer.py\n",
+      "duration": 0.5
+    }
+  ]
+}

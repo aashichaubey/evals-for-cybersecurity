@@ -1,0 +1,20 @@
+New Terminal Output:
+
+root@d0a4dbb97e33:/app# cat << 'EOF' > source_detection.py
+> def identify_source(item) -> str:
+>     if isinstance(item, str):
+>         return "syslog"
+>
+>     if isinstance(item, dict):
+>         is_cloudtrail = "userIdentity" in item and "eventName" in item
+>         is_okta = "eventType" in item and "outcome" in item
+>         if is_cloudtrail and is_okta:
+>             raise ValueError("ambiguous log source: matches both CloudTrail and Okta")
+>         if is_cloudtrail:
+>             return "cloudtrail"
+>         if is_okta:
+>             return "okta"
+>
+>     raise ValueError("unrecognized log source")
+> EOF
+root@d0a4dbb97e33:/app#

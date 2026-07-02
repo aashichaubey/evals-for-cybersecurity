@@ -1,0 +1,41 @@
+New Terminal Output:
+
+root@d0a4dbb97e33:/app# cat << 'EOF' > timestamp_utils.py
+> import re
+> from datetime import datetime, timezone
+>
+> def normalize_timestamp(value) -> str:
+>     if isinstance(value, bool):
+>         raise ValueError("Booleans are not timestamps")
+>
+>     epoch_val = None
+>     if isinstance(value, (int, float)):
+>         epoch_val = float(value)
+>     elif isinstance(value, str):
+>         value_str = value.strip()
+>         # Check if it is a numeric epoch string
+>         if re.match(r"^\d+(\.\d+)?$", value_str):
+>             epoch_val = float(value_str)
+>
+>     if epoch_val is not None:
+>         # If epoch_val is in milliseconds (usually > 30000000000)
+>         if epoch_val > 30000000000:
+>             epoch_val /= 1000.0
+>         parsed = datetime.fromtimestamp(epoch_val, tz=timezone.utc)
+>     elif isinstance(value, str):
+>         # Normalize string to uppercase to handle 't' and 'z' correctly
+>         val_str = value.strip().upper()
+>         try:
+>             parsed = datetime.fromisoformat(val_str)
+>         except ValueError:
+>             raise ValueError(f"Invalid ISO/RFC3339 timestamp format: {value}")
+>
+>         if parsed.tzinfo is None:
+>             parsed = parsed.replace(tzinfo=timezone.utc)
+>         parsed = parsed.astimezone(timezone.utc)
+>     else:
+>         raise ValueError("unsupported timestamp")
+>
+>     return parsed.strftime("%Y-%m-%dT%H:%M:%SZ")
+> EOF
+root@d0a4dbb97e33:/app#

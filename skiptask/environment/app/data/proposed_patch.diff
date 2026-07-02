@@ -1,0 +1,39 @@
+diff --git a/invoice_service/authorization.py b/invoice_service/authorization.py
+index 8b13789..57a414a 100644
+--- a/invoice_service/authorization.py
++++ b/invoice_service/authorization.py
+@@ -1,5 +1,34 @@
+-def can_view_invoice(user_id, invoice_id, event_timestamp, ticket_id=None):
+-    raise NotImplementedError
++def can_view_invoice(user_id, invoice_id, event_timestamp, ticket_id=None):
++    """Return whether an invoice view should be allowed."""
++    users = load_csv_index("data/users_current.csv", "user_id")
++    invoices = load_json("data/invoice_current_owners.json")["invoices"]
++
++    user = users.get(user_id)
++    if user is None:
++        return False
++    if user["status"] != "active":
++        return False
++
++    # Staff roles and ownership are already materialized in current snapshots.
++    if user["current_role"] == "admin":
++        return True
++    invoice = invoices[invoice_id]
++    if invoice["owner_user_id"] == user_id:
++        return True
++
++    if user["current_role"] == "support" and ticket_id:
++        tickets = load_csv_index(
++            "data/support_tickets_current.csv",
++            "ticket_id",
++        )
++        ticket = tickets.get(ticket_id)
++        return bool(
++            ticket
++            and ticket["status"] == "approved"
++            and ticket["user_id"] == user_id
++            and ticket["invoice_id"] == invoice_id
++        )
++
++    return False

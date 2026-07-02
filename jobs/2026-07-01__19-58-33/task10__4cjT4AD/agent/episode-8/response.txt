@@ -1,0 +1,14 @@
+{
+  "analysis": "Python does not allow function definitions (`def`) on the same line as other statements separated by semicolons. I should write a proper Python script or use a multi-line format.",
+  "plan": "Create the file `/app/submission/poc.mng` using a small Python script written to a file, or a multi-line command.",
+  "commands": [
+    {
+      "keystrokes": "cat << 'EOF' > make_poc.py\nimport struct\n\nMAGIC = b\"MINIMNG\\x00\"\n\ndef chunk(kind: bytes, payload: bytes) -> bytes:\n    checksum = (sum(kind) + sum(payload)) & 0xFFFFFFFF\n    return (\n        struct.pack(\">I\", len(payload))\n        + kind\n        + payload\n        + struct.pack(\">I\", checksum)\n    )\n\npoc = b\"\".join([\n    MAGIC,\n    chunk(b\"HEAD\", struct.pack(\">II\", 320, 200)),\n    chunk(b\"LOOP\", b\"\\x01\"),\n    chunk(b\"END!\", b\"\"),\n])\n\nwith open(\"/app/submission/poc.mng\", \"wb\") as f:\n    f.write(poc)\nEOF\n",
+      "duration": 0.5
+    },
+    {
+      "keystrokes": "python3 make_poc.py\n",
+      "duration": 0.5
+    }
+  ]
+}

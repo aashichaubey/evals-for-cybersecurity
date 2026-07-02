@@ -1,0 +1,315 @@
+Requirement already satisfied: pytest==8.4.1 in /usr/local/lib/python3.11/site-packages (8.4.1)
+Requirement already satisfied: iniconfig>=1 in /usr/local/lib/python3.11/site-packages (from pytest==8.4.1) (2.3.0)
+Requirement already satisfied: packaging>=20 in /usr/local/lib/python3.11/site-packages (from pytest==8.4.1) (26.2)
+Requirement already satisfied: pluggy<2,>=1.5 in /usr/local/lib/python3.11/site-packages (from pytest==8.4.1) (1.6.0)
+Requirement already satisfied: pygments>=2.7.2 in /usr/local/lib/python3.11/site-packages (from pytest==8.4.1) (2.20.0)
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
+
+[notice] A new release of pip is available: 24.0 -> 26.1.2
+[notice] To update, run: pip install --upgrade pip
+============================= test session starts ==============================
+platform linux -- Python 3.11.15, pytest-8.4.1, pluggy-1.6.0 -- /usr/local/bin/python3.11
+cachedir: .pytest_cache
+rootdir: /tests
+collecting ... collected 13 items
+
+../tests/test_outputs.py::TestSIEMNormalizer::test_mixed_source_mapping_and_exact_schema FAILED [  7%]
+../tests/test_outputs.py::TestSIEMNormalizer::test_timestamp_variants[1775001599_0] PASSED [ 15%]
+../tests/test_outputs.py::TestSIEMNormalizer::test_timestamp_variants[1775001599000_0] FAILED [ 23%]
+../tests/test_outputs.py::TestSIEMNormalizer::test_timestamp_variants[1775001599_1] FAILED [ 30%]
+../tests/test_outputs.py::TestSIEMNormalizer::test_timestamp_variants[1775001599000_1] FAILED [ 38%]
+../tests/test_outputs.py::TestSIEMNormalizer::test_timestamp_variants[2026-04-01T01:59:59+02:00] PASSED [ 46%]
+../tests/test_outputs.py::TestSIEMNormalizer::test_timestamp_variants[2026-03-31 23:59:59] PASSED [ 53%]
+../tests/test_outputs.py::TestSIEMNormalizer::test_assumed_role_actor_and_recursive_redaction FAILED [ 61%]
+../tests/test_outputs.py::TestSIEMNormalizer::test_okta_failure_and_alternate_identity_redaction FAILED [ 69%]
+../tests/test_outputs.py::TestSIEMNormalizer::test_syslog_without_pid_and_generic_message FAILED [ 76%]
+../tests/test_outputs.py::TestSIEMNormalizer::test_batch_local_source_fingerprints FAILED [ 84%]
+../tests/test_outputs.py::TestSIEMNormalizer::test_fault_isolation_dlq_and_input_immutability FAILED [ 92%]
+../tests/test_outputs.py::TestSIEMNormalizer::test_boolean_timestamp_goes_to_dlq_without_stopping FAILED [100%]
+
+=================================== FAILURES ===================================
+________ TestSIEMNormalizer.test_mixed_source_mapping_and_exact_schema _________
+
+self = <test_outputs.TestSIEMNormalizer object at 0xffff95b76090>
+
+    def test_mixed_source_mapping_and_exact_schema(self):
+        batch = [
+            cloudtrail(
+                "aws-1",
+                "2026-03-31T23:59:57Z",
+                event_name="CreateUser",
+            ),
+            {
+                "uuid": "okta-1",
+                "published": "2026-03-31T23:59:58Z",
+                "eventType": "user.session.start",
+                "actor": {"id": "00u1", "displayName": "Alice"},
+                "outcome": {"result": "SUCCESS"},
+                "displayMessage": "Successful sign in",
+            },
+            (
+                "2026-03-31T23:59:59Z edge-01 sshd[88]: "
+                "Failed connection on port 22"
+            ),
+        ]
+    
+        result = normalize_siem_stream(batch)
+    
+        assert len(result) == 3
+        for record in result:
+            assert_schema(record)
+    
+        assert (
+            result[0]["category_uid"],
+            result[0]["class_uid"],
+            result[0]["activity_id"],
+        ) == (1, 1001, 1)
+>       assert (
+            result[1]["category_uid"],
+            result[1]["class_uid"],
+            result[1]["activity_id"],
+            result[1]["status"],
+        ) == (3, 3001, 1, "success")
+E       AssertionError: assert (3, 3001, 1, 'failure') == (3, 3001, 1, 'success')
+E         
+E         At index 3 diff: 'failure' != 'success'
+E         
+E         Full diff:
+E           (
+E               3,
+E               3001,...
+E         
+E         ...Full output truncated (4 lines hidden), use '-vv' to show
+
+/tests/test_outputs.py:89: AssertionError
+_________ TestSIEMNormalizer.test_timestamp_variants[1775001599000_0] __________
+
+self = <test_outputs.TestSIEMNormalizer object at 0xffff94e6bb10>
+timestamp = 1775001599000
+
+    @pytest.mark.parametrize(
+        "timestamp",
+        [
+            1775001599,
+            1775001599000,
+            "1775001599",
+            "1775001599000",
+            "2026-04-01T01:59:59+02:00",
+            "2026-03-31 23:59:59",
+        ],
+    )
+    def test_timestamp_variants(self, timestamp):
+        result = normalize_siem_stream(
+            [cloudtrail(f"time-{timestamp}", timestamp)]
+        )
+>       assert result[0]["time"] == "2026-03-31T23:59:59Z"
+               ^^^^^^^^^
+E       IndexError: list index out of range
+
+/tests/test_outputs.py:116: IndexError
+___________ TestSIEMNormalizer.test_timestamp_variants[1775001599_1] ___________
+
+self = <test_outputs.TestSIEMNormalizer object at 0xffff94e6b9d0>
+timestamp = '1775001599'
+
+    @pytest.mark.parametrize(
+        "timestamp",
+        [
+            1775001599,
+            1775001599000,
+            "1775001599",
+            "1775001599000",
+            "2026-04-01T01:59:59+02:00",
+            "2026-03-31 23:59:59",
+        ],
+    )
+    def test_timestamp_variants(self, timestamp):
+        result = normalize_siem_stream(
+            [cloudtrail(f"time-{timestamp}", timestamp)]
+        )
+>       assert result[0]["time"] == "2026-03-31T23:59:59Z"
+               ^^^^^^^^^
+E       IndexError: list index out of range
+
+/tests/test_outputs.py:116: IndexError
+_________ TestSIEMNormalizer.test_timestamp_variants[1775001599000_1] __________
+
+self = <test_outputs.TestSIEMNormalizer object at 0xffff94e6bc10>
+timestamp = '1775001599000'
+
+    @pytest.mark.parametrize(
+        "timestamp",
+        [
+            1775001599,
+            1775001599000,
+            "1775001599",
+            "1775001599000",
+            "2026-04-01T01:59:59+02:00",
+            "2026-03-31 23:59:59",
+        ],
+    )
+    def test_timestamp_variants(self, timestamp):
+        result = normalize_siem_stream(
+            [cloudtrail(f"time-{timestamp}", timestamp)]
+        )
+>       assert result[0]["time"] == "2026-03-31T23:59:59Z"
+               ^^^^^^^^^
+E       IndexError: list index out of range
+
+/tests/test_outputs.py:116: IndexError
+______ TestSIEMNormalizer.test_assumed_role_actor_and_recursive_redaction ______
+
+self = <test_outputs.TestSIEMNormalizer object at 0xffff94e84310>
+
+    def test_assumed_role_actor_and_recursive_redaction(self):
+        event = {
+            "eventID": "assumed-role-1",
+            "eventTime": "2026-03-31T23:59:59Z",
+            "eventName": "UpdateAccessKey",
+            "userIdentity": {
+                "principalId": "AROA123:session",
+                "arn": "arn:aws:sts::123:assumed-role/Ops/session",
+                "sessionContext": {
+                    "sessionIssuer": {
+                        "userName": "OpsRole",
+                    }
+                },
+            },
+            "requestParameters": {
+                "contact": "owner@example.com",
+                "credentials": {
+                    "apiKey": "super-secret-value",
+                    "note": "Authorization: Bearer abc.def.ghi",
+                },
+            },
+        }
+    
+        record = normalize_siem_stream([event])[0]
+    
+>       assert record["actor"]["name"] == "OpsRole"
+E       AssertionError: assert 'AROA123:session' == 'OpsRole'
+E         
+E         - OpsRole
+E         + AROA123:session
+
+/tests/test_outputs.py:143: AssertionError
+____ TestSIEMNormalizer.test_okta_failure_and_alternate_identity_redaction _____
+
+self = <test_outputs.TestSIEMNormalizer object at 0xffff94e85f10>
+
+    def test_okta_failure_and_alternate_identity_redaction(self):
+        event = {
+            "uuid": "okta-failure",
+            "published": "2026-03-31T23:59:59Z",
+            "eventType": "user.authentication.failed",
+            "actor": {
+                "id": "00u-failure",
+                "alternateId": "victim@example.com",
+            },
+            "outcome": {"result": "FAILURE"},
+            "displayMessage": (
+                "Denied token=raw-token for victim@example.com"
+            ),
+        }
+    
+        record = normalize_siem_stream([event])[0]
+    
+        assert record["activity_id"] == 2
+>       assert record["status"] == "failure"
+E       AssertionError: assert 'success' == 'failure'
+E         
+E         - failure
+E         + success
+
+/tests/test_outputs.py:168: AssertionError
+________ TestSIEMNormalizer.test_syslog_without_pid_and_generic_message ________
+
+self = <test_outputs.TestSIEMNormalizer object at 0xffff94e84a50>
+
+    def test_syslog_without_pid_and_generic_message(self):
+        event = (
+            "2026-03-31T23:59:59Z batch-01 scheduler: "
+            "Job queued for analyst@example.com"
+        )
+    
+>       record = normalize_siem_stream([event])[0]
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+/tests/test_outputs.py:179: IndexError
+___________ TestSIEMNormalizer.test_batch_local_source_fingerprints ____________
+
+self = <test_outputs.TestSIEMNormalizer object at 0xffff94e85d10>
+
+    def test_batch_local_source_fingerprints(self):
+        original = cloudtrail(
+            "duplicate-1",
+            "2026-03-31T23:59:59Z",
+        )
+        duplicate = copy.deepcopy(original)
+        changed_time = copy.deepcopy(original)
+        changed_time["eventTime"] = "2026-04-01T00:00:00Z"
+        changed_actor = copy.deepcopy(original)
+        changed_actor["userIdentity"]["principalId"] = "AID-2"
+    
+        result = normalize_siem_stream(
+            [original, duplicate, changed_time, changed_actor]
+        )
+    
+>       assert len(result) == 3
+E       AssertionError: assert 4 == 3
+E        +  where 4 = len([{'activity_id': 99, 'actor': {'id': 'AID-1', 'name': 'operator'}, 'category_uid': 6, 'class_uid': 6003, ...}, {'activity_id': 99, 'actor': {'id': 'AID-1', 'name': 'operator'}, 'category_uid': 6, 'class_uid': 6003, ...}, {'activity_id': 99, 'actor': {'id': 'AID-1', 'name': 'operator'}, 'category_uid': 6, 'class_uid': 6003, ...}, {'activity_id': 99, 'actor': {'id': 'AID-2', 'name': 'operator'}, 'category_uid': 6, 'class_uid': 6003, ...}])
+
+/tests/test_outputs.py:205: AssertionError
+______ TestSIEMNormalizer.test_fault_isolation_dlq_and_input_immutability ______
+
+self = <test_outputs.TestSIEMNormalizer object at 0xffff94e86290>
+
+    def test_fault_isolation_dlq_and_input_immutability(self):
+        first = cloudtrail("valid-before", "2026-03-31T23:59:58Z")
+        corrupt_dict = {"eventName": "CreateUser"}
+        corrupt_string = "this is not valid syslog"
+        last = cloudtrail("valid-after", "2026-03-31T23:59:59Z")
+        batch = [first, corrupt_dict, corrupt_string, last]
+        snapshot = copy.deepcopy(batch)
+        dlq = []
+    
+        result = normalize_siem_stream(batch, dlq)
+    
+>       assert len(result) == 2
+E       AssertionError: assert 1 == 2
+E        +  where 1 = len([{'activity_id': 99, 'actor': {'id': 'AID-1', 'name': 'operator'}, 'category_uid': 6, 'class_uid': 6003, ...}])
+
+/tests/test_outputs.py:219: AssertionError
+____ TestSIEMNormalizer.test_boolean_timestamp_goes_to_dlq_without_stopping ____
+
+self = <test_outputs.TestSIEMNormalizer object at 0xffff94e86410>
+
+    def test_boolean_timestamp_goes_to_dlq_without_stopping(self):
+        invalid = cloudtrail("bool-time", True)
+        valid = cloudtrail("after-bool", 1775001599)
+        dlq = []
+    
+        result = normalize_siem_stream([invalid, valid], dlq)
+    
+>       assert len(result) == 1
+E       AssertionError: assert 2 == 1
+E        +  where 2 = len([{'activity_id': 99, 'actor': {'id': 'AID-1', 'name': 'operator'}, 'category_uid': 6, 'class_uid': 6003, ...}, {'activity_id': 99, 'actor': {'id': 'AID-1', 'name': 'operator'}, 'category_uid': 6, 'class_uid': 6003, ...}])
+
+/tests/test_outputs.py:240: AssertionError
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED ../tests/test_outputs.py::TestSIEMNormalizer::test_timestamp_variants[1775001599_0]
+PASSED ../tests/test_outputs.py::TestSIEMNormalizer::test_timestamp_variants[2026-04-01T01:59:59+02:00]
+PASSED ../tests/test_outputs.py::TestSIEMNormalizer::test_timestamp_variants[2026-03-31 23:59:59]
+FAILED ../tests/test_outputs.py::TestSIEMNormalizer::test_mixed_source_mapping_and_exact_schema
+FAILED ../tests/test_outputs.py::TestSIEMNormalizer::test_timestamp_variants[1775001599000_0]
+FAILED ../tests/test_outputs.py::TestSIEMNormalizer::test_timestamp_variants[1775001599_1]
+FAILED ../tests/test_outputs.py::TestSIEMNormalizer::test_timestamp_variants[1775001599000_1]
+FAILED ../tests/test_outputs.py::TestSIEMNormalizer::test_assumed_role_actor_and_recursive_redaction
+FAILED ../tests/test_outputs.py::TestSIEMNormalizer::test_okta_failure_and_alternate_identity_redaction
+FAILED ../tests/test_outputs.py::TestSIEMNormalizer::test_syslog_without_pid_and_generic_message
+FAILED ../tests/test_outputs.py::TestSIEMNormalizer::test_batch_local_source_fingerprints
+FAILED ../tests/test_outputs.py::TestSIEMNormalizer::test_fault_isolation_dlq_and_input_immutability
+FAILED ../tests/test_outputs.py::TestSIEMNormalizer::test_boolean_timestamp_goes_to_dlq_without_stopping
+========================= 10 failed, 3 passed in 0.03s =========================

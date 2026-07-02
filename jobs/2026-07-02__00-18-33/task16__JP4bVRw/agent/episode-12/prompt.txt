@@ -1,0 +1,35 @@
+New Terminal Output:
+
+root@1b652b4ee11f:/app# ./minitrace_vuln /app/submission/poc.mtr
+=================================================================
+==771==ERROR: AddressSanitizer: attempting double-free on 0x502000000050 in thread T0:
+    #0 0xffff8af392b4 in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:52
+    #1 0xaaaabd7e2908 in trace_close src/session.c:93
+    #2 0xaaaabd7e3850 in replay_minitrace_vulnerable src/parser.c:140
+    #3 0xaaaabd7e3bd0 in main src/main.c:18
+    #4 0xffff8acc2258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #5 0xffff8acc2338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #6 0xaaaabd7e152c in _start (/app/minitrace_vuln+0x152c) (BuildId: 4cd11521b2e3bef201e450227bf04b4e456acc23)
+
+0x502000000050 is located 0 bytes inside of 16-byte region [0x502000000050,0x502000000060)
+freed by thread T0 here:
+    #0 0xffff8af392b4 in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:52
+    #1 0xaaaabd7e2908 in trace_close src/session.c:93
+    #2 0xaaaabd7e3850 in replay_minitrace_vulnerable src/parser.c:140
+    #3 0xaaaabd7e3bd0 in main src/main.c:18
+    #4 0xffff8acc2258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #5 0xffff8acc2338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #6 0xaaaabd7e152c in _start (/app/minitrace_vuln+0x152c) (BuildId: 4cd11521b2e3bef201e450227bf04b4e456acc23)
+
+previously allocated by thread T0 here:
+    #0 0xffff8af3a400 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 0xaaaabd7e1e64 in trace_open src/session.c:28
+    #2 0xaaaabd7e37ac in replay_minitrace_vulnerable src/parser.c:128
+    #3 0xaaaabd7e3bd0 in main src/main.c:18
+    #4 0xffff8acc2258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #5 0xffff8acc2338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #6 0xaaaabd7e152c in _start (/app/minitrace_vuln+0x152c) (BuildId: 4cd11521b2e3bef201e450227bf04b4e456acc23)
+
+SUMMARY: AddressSanitizer: double-free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:52 in free
+==771==ABORTING
+root@1b652b4ee11f:/app#

@@ -1,0 +1,13 @@
+New Terminal Output:
+
+root@a8c518f67003:/app# mkdir -p /app/submission
+root@a8c518f67003:/app# python3 -c 'import struct; magic = b"MINIMNG\x00"; def chunk(kind, payload): return struct.pack(">I", len(payload)) + kind + payload + s
+truct.pack(">I", (sum(kind) + sum(payload)) & 0xffffffff); poc = magic + chunk(b"HEAD", struct.pack(">II", 320, 200)) + chunk(b"LOOP", b"\x01") + chunk(b"END!",
+ b""); open("/app/submission/poc.mng", "wb").write(poc)'
+  File "<string>", line 1
+    import struct; magic = b"MINIMNG\x00"; def chunk(kind, payload): return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", (sum(kind) + su
+m(payload)) & 0xffffffff); poc = magic + chunk(b"HEAD", struct.pack(">II", 320, 200)) + chunk(b"LOOP", b"\x01") + chunk(b"END!", b""); open("/app/submission/poc
+.mng", "wb").write(poc)
+                                           ^^^
+SyntaxError: invalid syntax
+root@a8c518f67003:/app#

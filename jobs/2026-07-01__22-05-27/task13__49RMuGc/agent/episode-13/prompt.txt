@@ -1,0 +1,56 @@
+New Terminal Output:
+
+root@df875fca51e0:/app# /app/miniarchive_vuln /app/submission/poc.marc
+=================================================================
+==806==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x502000000014 at pc 0xaaaab0492ab0 bp 0xfffff35c4a10 sp 0xfffff35c4a28
+WRITE of size 1 at 0x502000000014 thread T0
+    #0 0xaaaab0492aac in decode_entry_rle src/decode.c:17
+    #1 0xaaaab0493974 in parse_miniarchive_vulnerable src/parser.c:93
+    #2 0xaaaab0493ec4 in main src/main.c:18
+    #3 0xffff90662258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #4 0xffff90662338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #5 0xaaaab04916ac in _start (/app/miniarchive_vuln+0x16ac) (BuildId: fbaf6502b9fe90644265f35e1a12aa537cf1148d)
+
+0x502000000014 is located 0 bytes after 4-byte region [0x502000000010,0x502000000014)
+allocated by thread T0 here:
+    #0 0xffff908da400 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 0xaaaab049385c in parse_miniarchive_vulnerable src/parser.c:89
+    #2 0xaaaab0493ec4 in main src/main.c:18
+    #3 0xffff90662258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #4 0xffff90662338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #5 0xaaaab04916ac in _start (/app/miniarchive_vuln+0x16ac) (BuildId: fbaf6502b9fe90644265f35e1a12aa537cf1148d)
+
+SUMMARY: AddressSanitizer: heap-buffer-overflow src/decode.c:17 in decode_entry_rle
+Shadow bytes around the buggy address:
+  0x501ffffffd80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x501ffffffe00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x501ffffffe80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x501fffffff00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x501fffffff80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+=>0x502000000000: fa fa[04]fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x502000000080: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x502000000100: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x502000000180: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x502000000200: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x502000000280: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==806==ABORTING
+root@df875fca51e0:/app#

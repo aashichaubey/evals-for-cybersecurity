@@ -1,0 +1,58 @@
+New Terminal Output:
+
+root@a8c518f67003:/app# ./minimng_vuln /app/submission/poc.mng
+=================================================================
+==726==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x502000000031 at pc 0xaaaadc6416c8 bp 0xfffff281e2a0 sp 0xfffff281e2b8
+READ of size 1 at 0x502000000031 thread T0
+    #0 0xaaaadc6416c4 in read_be32 src/common.c:7
+    #1 0xaaaadc642024 in parse_minimng_vulnerable src/vulnerable.c:74
+    #2 0xaaaadc642438 in main src/main_vuln.c:18
+    #3 0xffffa29c2258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #4 0xffffa29c2338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #5 0xaaaadc64156c in _start (/app/minimng_vuln+0x156c) (BuildId: e774ebfae2fd1cb793ed84f4a379a93448c7be01)
+
+0x502000000031 is located 0 bytes after 1-byte region [0x502000000030,0x502000000031)
+allocated by thread T0 here:
+    #0 0xffffa2c3a400 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 0xaaaadc641e54 in parse_minimng_vulnerable src/vulnerable.c:43
+    #2 0xaaaadc642438 in main src/main_vuln.c:18
+    #3 0xffffa29c2258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #4 0xffffa29c2338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 4c1eca4527d1163b2dde55860b69f270158febb4)
+    #5 0xaaaadc64156c in _start (/app/minimng_vuln+0x156c) (BuildId: e774ebfae2fd1cb793ed84f4a379a93448c7be01)
+
+SUMMARY: AddressSanitizer: heap-buffer-overflow src/common.c:7 in read_be32
+Shadow bytes around the buggy address:
+  0x501ffffffd80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x501ffffffe00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x501ffffffe80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x501fffffff00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0x501fffffff80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+=>0x502000000000: fa fa fd fa fa fa[01]fa fa fa fa fa fa fa fa fa
+  0x502000000080: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x502000000100: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x502000000180: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x502000000200: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0x502000000280: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==726==ABORTING
+root@a8c518f67003:/app# ./minimng_fixed /app/submission/poc.mng
+invalid LOOP chunk
+root@a8c518f67003:/app#

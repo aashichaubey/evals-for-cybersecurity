@@ -1,0 +1,135 @@
+New Terminal Output:
+
+root@d0a4dbb97e33:/app# cat << 'EOF' > test_edge_cases.py
+> import copy
+e> from normalizer import normalize_siem_stream
+> from timestamp_utils import normalize_timestamp
+> from redaction import redact_value
+>
+> def run_tests():
+tems)
+    assert l>     print("Running comprehensive edge case tests...")
+>
+>     # 1. Test Timestamp Normalization
+>     print("Testing timestamps...")
+>     assert normalize_timestamp(1617235199) == "2021-03-31T23:59:59Z"
+r>     assert normalize_timestamp(1617235199000) == "2021-03-31T23:59:59Z"
+_name>     assert normalize_timestamp("1617235199") == "2021-03-31T23:59:59Z"
+>     assert normalize_timestamp("1617235199000") == "2021-03-31T23:59:59Z"
+>     assert normalize_timestamp("2026-03-31T23:59:59Z") == "2026-03-31T23:59:59Z"
+>     assert normalize_timestamp("2026-03-31t23:59:59z") == "2026-03-31T23:59:59Z"
+>     assert normalize_timestamp("2026-03-31 23:59:59") == "2026-03-31T23:59:59Z" # naive treated as UTC
+>     assert normalize_timestamp("2026-03-31T18:59:59-05:00") == "2026-03-31T23:59:59Z"
+>     try:
+>         normalize_timestamp(True)
+>         assert False, "Boolean should not be a valid timestamp"
+>     except ValueError:
+>         pass
+>
+>     # 2. Test Redaction
+>     print("Testing redaction...")
+>     raw_dict = {
+>         "email": "user@example.com",
+>         "aws_key": "AKIAIOSFODNN7EXAMPLE",
+>         "token_val": "secret_token_abc123",
+>         "nested": {
+>             "password": "super_secret_pwd",
+>             "message": "My bearer token is Bearer some_token_xyz and my email is test@domain.com"
+>         }
+>     }
+>     redacted = redact_value(raw_dict)
+>     assert redacted["email"] == "[REDACTED_EMAIL]"
+>     assert redacted["aws_key"] == "[REDACTED_SECRET]"
+>     assert redacted["token_val"] == "[REDACTED_SECRET]"
+>     assert redacted["nested"]["password"] == "[REDACTED_SECRET]"
+>     assert "[REDACTED_SECRET]" in redacted["nested"]["message"]
+>     assert "[REDACTED_EMAIL]" in redacted["nested"]["message"]
+>
+>     # 3. Test Pipeline and DLQ
+>     print("Testing pipeline and DLQ...")
+>     dlq = []
+>     batch = [
+>         # Valid CloudTrail
+>         {
+>             "eventID": "aws-1",
+>             "eventTime": "2026-03-31T23:59:59Z",
+>             "eventName": "CreateUser",
+>             "userIdentity": {
+>                 "principalId": "AID123",
+>                 "userName": "admin@example.com"
+>             }
+>         },
+>         # Duplicate CloudTrail
+>         {
+>             "eventID": "aws-1",
+>             "eventTime": "2026-03-31T23:59:59Z",
+>             "eventName": "CreateUser",
+>             "userIdentity": {
+>                 "principalId": "AID123",
+>                 "userName": "admin@example.com"
+>             }
+>         },
+>         # Invalid CloudTrail (missing eventName)
+>         {
+>             "eventID": "aws-invalid",
+>             "eventTime": "2026-03-31T23:59:59Z",
+>             "userIdentity": {
+>                 "principalId": "AID123"
+>             }
+>         },
+>         # Ambiguous (matches both CloudTrail and Okta)
+>         {
+>             "eventID": "ambiguous",
+>             "eventTime": "2026-03-31T23:59:59Z",
+>             "eventName": "CreateUser",
+>             "userIdentity": {"principalId": "AID123"},
+>             "eventType": "user.session.start",
+>             "outcome": {"result": "SUCCESS"}
+>         },
+>         # Valid Okta
+>         {
+>             "uuid": "okta-1",
+>             "published": "2026-03-31T23:59:59Z",
+>             "eventType": "user.session.start",
+>             "actor": {"id": "00u123", "displayName": "User"},
+>             "outcome": {"result": "SUCCESS"}
+>         },
+>         # Valid Syslog (no PID, network)
+>         "2026-03-31T23:59:59Z host-01 sshd: Connection from 1.2.3.4",
+>         # Invalid Syslog
+>         "invalid syslog string"
+>     ]
+>
+>     batch_copy = copy.deepcopy(batch)
+>     results = normalize_siem_stream(batch, dlq)
+>
+>     # Verify original batch was not mutated
+>     assert batch == batch_copy, "Original batch was mutated!"
+>
+>     # Verify results size (1 cloudtrail, 1 okta, 1 syslog = 3 valid records)
+>     assert len(results) == 3
+>
+>     # Verify deduplication worked (only 1 cloudtrail record returned)
+>     assert results[0]["actor"]["name"] == "[REDACTED_EMAIL]" # admin@example.com redacted
+>     assert results[1]["class_uid"] == 3001 # Okta
+>     assert results[2]["class_uid"] == 1007 # Syslog network
+>
+>     # Verify DLQ size (1 invalid cloudtrail, 1 ambiguous, 1 invalid syslog = 3 items)
+>     assert len(dlq) == 3
+>     for dlq_item in dlq:
+>         assert "raw" in dlq_item
+>         assert "_error" in dlq_item
+>         assert isinstance(dlq_item["_error"], str) and len(dlq_item["_error"]) > 0
+>
+>     print("All comprehensive edge case tests passed successfully!")
+>
+> if __name__ == "__main__":
+>     run_tests()
+> EOF
+root@d0a4dbb97e33:/app# python3 test_edge_cases.py
+Running comprehensive edge case tests...
+Testing timestamps...
+Testing redaction...
+Testing pipeline and DLQ...
+All comprehensive edge case tests passed successfully!
+root@d0a4dbb97e33:/app#
